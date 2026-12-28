@@ -1,0 +1,47 @@
+name: Build 365 LEVELS APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "365_LEVELS_ANDROID_SOURCE.zip"
+      - ".github/workflows/build-apk.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Unpack Android source
+        run: |
+          unzip -q 365_LEVELS_ANDROID_SOURCE.zip -d project
+
+      - name: Install Gradle
+        run: |
+          wget -q https://services.gradle.org/distributions/gradle-8.11.1-bin.zip -O /tmp/gradle.zip
+          unzip -q /tmp/gradle.zip -d /tmp
+          echo "/tmp/gradle-8.11.1/bin" >> "$GITHUB_PATH"
+
+      - name: Build debug APK
+        working-directory: project/365_LEVELS_ANDROID_STARTER
+        run: gradle --no-daemon assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: 365-levels-debug-apk
+          path: project/365_LEVELS_ANDROID_STARTER/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
