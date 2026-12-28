@@ -27,7 +27,7 @@ jobs:
 
       - name: Unpack Android source
         run: |
-          unzip -q 365_LEVELS_ANDROID_SOURCE_FIXED.zip -d project
+          unzip -q 365_LEVELS_ANDROID_SOURCE_FIXED_V2.zip -d project
 
       - name: Install Gradle
         run: |
