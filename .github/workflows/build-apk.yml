@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - "365_LEVELS_ANDROID_SOURCE.zip"
+      - "365_LEVELS_ANDROID_SOURCE_FIXED.zip"
       - ".github/workflows/build-apk.yml"
 
 permissions:
@@ -27,7 +27,7 @@ jobs:
 
       - name: Unpack Android source
         run: |
-          unzip -q 365_LEVELS_ANDROID_SOURCE.zip -d project
+          unzip -q 365_LEVELS_ANDROID_SOURCE_FIXED.zip -d project
 
       - name: Install Gradle
         run: |
