@@ -233,6 +233,22 @@ private fun LevelsApp(db: LevelDatabase) {
                             val monthDone=entries.count { it.done && it.date.startsWith(today.toString().substring(0,7)) }
                             Text("Выполнено за 7 дней: $weekDone")
                             Text("Выполнено за месяц: $monthDone")
+                            Text("Эффективность привычек за месяц",fontWeight=FontWeight.SemiBold)
+                            active.take(6).forEach { habit ->
+                                val monthStart = today.withDayOfMonth(1)
+                                val plannedDays = (0L..java.time.temporal.ChronoUnit.DAYS.between(monthStart, today)).map { monthStart.plusDays(it) }.filter { it.dayOfWeek.value in habit.days }
+                                val completedDays = plannedDays.count { day -> entries.any { it.habitId == habit.id && it.date == day.toString() && it.done } }
+                                val restDays = plannedDays.count { day -> entries.any { it.habitId == habit.id && it.date == day.toString() && it.skipped } }
+                                val rate = if (plannedDays.isEmpty()) 0 else (completedDays * 100 / plannedDays.size)
+                                Column(verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                                        Text(habit.name,style=MaterialTheme.typography.labelMedium)
+                                        Text("$rate% · $completedDays/${plannedDays.size}",color=if(rate>=80) Green else Muted,style=MaterialTheme.typography.labelSmall)
+                                    }
+                                    LinearProgressIndicator(progress={rate/100f},modifier=Modifier.fillMaxWidth(),color=Green)
+                                    if(restDays>0) Text("Выходных: $restDays",color=Muted,style=MaterialTheme.typography.labelSmall)
+                                }
+                            }
                             Text("Лучшая текущая серия: ${active.maxOfOrNull { streak(it, entries, today) } ?: 0} дней")
                             Text("Достижения: ${achievementCount(entries, active)} / 5",color=Green)
                             achievementLabels(entries, active).forEach { Text("✓ $it",color=Muted,style=MaterialTheme.typography.labelSmall) }
