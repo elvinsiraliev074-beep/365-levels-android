@@ -6,6 +6,10 @@ import android.content.Intent
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        // Reminder rescheduling will be enabled when per-habit reminder times are added to the data model.
+        if (intent.action in setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED)) {
+            val db = LevelDatabase(context)
+            ReminderScheduler.scheduleAll(context, db)
+            db.close()
+        }
     }
 }
