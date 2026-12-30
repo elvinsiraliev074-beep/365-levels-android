@@ -9,52 +9,57 @@ import org.json.JSONObject
 import java.time.LocalDate
 
 data class Habit(
-    val id: Long,
-    val name: String,
-    val category: String,
-    val days: Set<Int>,
-    val archived: Boolean,
-    val reminderTime: String?
+    val id: Long, val name: String, val category: String, val days: Set<Int>,
+    val archived: Boolean, val reminderTime: String?
 )
 data class Entry(val habitId: Long, val date: String, val done: Boolean)
+data class TaskItem(
+    val id: Long, val title: String, val details: String, val dueDate: String,
+    val dueTime: String?, val repeatDaily: Boolean, val priority: Int,
+    val done: Boolean, val reminderTime: String?
+)
+data class StickyNote(
+    val id: Long, val title: String, val body: String, val color: Int,
+    val pinned: Boolean, val updatedAt: Long
+)
 
-class LevelDatabase(context: Context) : SQLiteOpenHelper(context, "levels.db", null, 2) {
+class LevelDatabase(context: Context) : SQLiteOpenHelper(context, "levels.db", null, 3) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE habits(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, category TEXT NOT NULL, days TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0, reminder_time TEXT)")
         db.execSQL("CREATE TABLE entries(habit_id INTEGER NOT NULL, date TEXT NOT NULL, done INTEGER NOT NULL, PRIMARY KEY(habit_id,date), FOREIGN KEY(habit_id) REFERENCES habits(id) ON DELETE CASCADE)")
+        createOrganizerTables(db)
+    }
+
+    private fun createOrganizerTables(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS tasks(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, details TEXT NOT NULL DEFAULT '', due_date TEXT NOT NULL, due_time TEXT, repeat_daily INTEGER NOT NULL DEFAULT 0, priority INTEGER NOT NULL DEFAULT 1, done INTEGER NOT NULL DEFAULT 0, reminder_time TEXT, deleted INTEGER NOT NULL DEFAULT 0)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL DEFAULT '', body TEXT NOT NULL, color INTEGER NOT NULL DEFAULT 0, pinned INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) db.execSQL("ALTER TABLE habits ADD COLUMN reminder_time TEXT")
+        if (oldVersion < 3) createOrganizerTables(db)
     }
 
     fun habits(includeArchived: Boolean = false): List<Habit> {
         val out = mutableListOf<Habit>()
-        val where = if (includeArchived) null else "archived=0"
-        readableDatabase.query("habits", null, where, null, null, null, "id DESC").use { c ->
-            while (c.moveToNext()) {
-                out += Habit(
-                    c.getLong(0), c.getString(1), c.getString(2),
-                    c.getString(3).split(",").mapNotNull { it.toIntOrNull() }.filter { it in 1..7 }.toSet(),
-                    c.getInt(4) == 1, c.getString(5)
-                )
-            }
+        readableDatabase.query("habits", null, if (includeArchived) null else "archived=0", null, null, null, "id DESC").use { c ->
+            while (c.moveToNext()) out += Habit(c.getLong(0), c.getString(1), c.getString(2),
+                c.getString(3).split(",").mapNotNull { it.toIntOrNull() }.filter { it in 1..7 }.toSet(),
+                c.getInt(4) == 1, c.getString(5))
         }
         return out
     }
 
     fun save(id: Long?, name: String, category: String, days: Set<Int>, reminderTime: String?): Long {
         require(name.isNotBlank() && days.isNotEmpty() && days.all { it in 1..7 })
-        require(reminderTime == null || reminderTime.matches(Regex("^([01]\\d|2[0-3]):[0-5]\\d$")))
+        require(reminderTime == null || validTime(reminderTime))
         val values = ContentValues().apply {
-            put("name", name.trim())
-            put("category", category.trim().ifBlank { "Личное" })
+            put("name", name.trim()); put("category", category.trim().ifBlank { "Личное" })
             put("days", days.sorted().joinToString(","))
             if (reminderTime == null) putNull("reminder_time") else put("reminder_time", reminderTime)
         }
         return if (id == null) writableDatabase.insertOrThrow("habits", null, values) else {
-            writableDatabase.update("habits", values, "id=?", arrayOf(id.toString()))
-            id
+            writableDatabase.update("habits", values, "id=?", arrayOf(id.toString())); id
         }
     }
 
@@ -73,94 +78,168 @@ class LevelDatabase(context: Context) : SQLiteOpenHelper(context, "levels.db", n
     fun mark(id: Long, date: LocalDate, done: Boolean) {
         val habit = habits(true).firstOrNull { it.id == id } ?: return
         if (habit.archived || date.dayOfWeek.value !in habit.days) return
-        val values = ContentValues().apply {
-            put("habit_id", id)
-            put("date", date.toString())
-            put("done", if (done) 1 else 0)
-        }
+        val values = ContentValues().apply { put("habit_id", id); put("date", date.toString()); put("done", if (done) 1 else 0) }
         writableDatabase.insertWithOnConflict("entries", null, values, SQLiteDatabase.CONFLICT_REPLACE)
     }
+
+    fun tasks(includeDeleted: Boolean = false): List<TaskItem> {
+        val out = mutableListOf<TaskItem>()
+        readableDatabase.query("tasks", null, if (includeDeleted) null else "deleted=0", null, null, null, "due_date ASC, priority DESC, id DESC").use { c ->
+            while (c.moveToNext()) out += TaskItem(c.getLong(0), c.getString(1), c.getString(2), c.getString(3),
+                c.getString(4), c.getInt(5) == 1, c.getInt(6), c.getInt(7) == 1, c.getString(8))
+        }
+        return out
+    }
+
+    fun saveTask(id: Long?, title: String, details: String, dueDate: String, dueTime: String?,
+                 repeatDaily: Boolean, priority: Int, reminderTime: String?): Long {
+        require(title.isNotBlank() && title.length <= 160 && details.length <= 4000)
+        LocalDate.parse(dueDate)
+        require(dueTime == null || validTime(dueTime))
+        require(reminderTime == null || validTime(reminderTime))
+        require(priority in 0..2)
+        val v = ContentValues().apply {
+            put("title", title.trim()); put("details", details.trim()); put("due_date", dueDate)
+            if (dueTime == null) putNull("due_time") else put("due_time", dueTime)
+            put("repeat_daily", if (repeatDaily) 1 else 0); put("priority", priority)
+            if (reminderTime == null) putNull("reminder_time") else put("reminder_time", reminderTime)
+            put("deleted", 0)
+        }
+        return if (id == null) writableDatabase.insertOrThrow("tasks", null, v) else {
+            writableDatabase.update("tasks", v, "id=?", arrayOf(id.toString())); id
+        }
+    }
+
+    fun setTaskDone(id: Long, done: Boolean) {
+        writableDatabase.update("tasks", ContentValues().apply { put("done", if (done) 1 else 0) }, "id=?", arrayOf(id.toString()))
+    }
+
+    fun deleteTask(id: Long) {
+        writableDatabase.update("tasks", ContentValues().apply { put("deleted", 1) }, "id=?", arrayOf(id.toString()))
+    }
+
+    fun undoDeleteTask(id: Long) {
+        writableDatabase.update("tasks", ContentValues().apply { put("deleted", 0) }, "id=?", arrayOf(id.toString()))
+    }
+
+    fun saveNote(id: Long?, title: String, body: String, color: Int, pinned: Boolean): Long {
+        require(title.length <= 120 && body.isNotBlank() && body.length <= 12000 && color in 0..7)
+        val v = ContentValues().apply {
+            put("title", title.trim()); put("body", body.trim()); put("color", color)
+            put("pinned", if (pinned) 1 else 0); put("updated_at", System.currentTimeMillis())
+        }
+        return if (id == null) writableDatabase.insertOrThrow("notes", null, v) else {
+            writableDatabase.update("notes", v, "id=?", arrayOf(id.toString())); id
+        }
+    }
+
+    fun notes(): List<StickyNote> {
+        val out = mutableListOf<StickyNote>()
+        readableDatabase.query("notes", null, null, null, null, null, "pinned DESC, updated_at DESC").use { c ->
+            while (c.moveToNext()) out += StickyNote(c.getLong(0), c.getString(1), c.getString(2), c.getInt(3), c.getInt(4) == 1, c.getLong(5))
+        }
+        return out
+    }
+
+    fun deleteNote(id: Long) { writableDatabase.delete("notes", "id=?", arrayOf(id.toString())) }
 
     fun backup(): String {
         val root = JSONObject()
         val habitArray = JSONArray()
-        habits(true).forEach { h ->
-            habitArray.put(JSONObject()
-                .put("id", h.id)
-                .put("name", h.name)
-                .put("category", h.category)
-                .put("days", JSONArray(h.days.sorted()))
-                .put("archived", h.archived)
-                .put("reminderTime", h.reminderTime))
-        }
+        habits(true).forEach { h -> habitArray.put(JSONObject().put("id", h.id).put("name", h.name).put("category", h.category)
+            .put("days", JSONArray(h.days.sorted())).put("archived", h.archived).put("reminderTime", h.reminderTime)) }
         val entryArray = JSONArray()
-        entries().forEach { e ->
-            entryArray.put(JSONObject().put("habitId", e.habitId).put("date", e.date).put("done", e.done))
-        }
-        return root.put("format", 1).put("habits", habitArray).put("entries", entryArray).toString(2)
+        entries().forEach { e -> entryArray.put(JSONObject().put("habitId", e.habitId).put("date", e.date).put("done", e.done)) }
+        val taskArray = JSONArray()
+        tasks(true).forEach { t -> taskArray.put(JSONObject().put("id", t.id).put("title", t.title).put("details", t.details)
+            .put("dueDate", t.dueDate).put("dueTime", t.dueTime).put("repeatDaily", t.repeatDaily).put("priority", t.priority)
+            .put("done", t.done).put("reminderTime", t.reminderTime).put("deleted", t.id in deletedTaskIds())) }
+        val noteArray = JSONArray()
+        notes().forEach { n -> noteArray.put(JSONObject().put("id", n.id).put("title", n.title).put("body", n.body)
+            .put("color", n.color).put("pinned", n.pinned).put("updatedAt", n.updatedAt)) }
+        return root.put("format", 2).put("habits", habitArray).put("entries", entryArray)
+            .put("tasks", taskArray).put("notes", noteArray).toString(2)
+    }
+
+    private fun deletedTaskIds(): Set<Long> {
+        val ids = mutableSetOf<Long>()
+        readableDatabase.rawQuery("SELECT id FROM tasks WHERE deleted=1", null).use { c -> while (c.moveToNext()) ids += c.getLong(0) }
+        return ids
     }
 
     fun restore(json: String) {
-        require(json.length <= 5_000_000) { "Backup file is too large" }
+        require(json.length <= 10_000_000) { "Backup file is too large" }
         val root = JSONObject(json)
-        require(root.getInt("format") == 1)
+        val format = root.getInt("format")
+        require(format in 1..2)
         val habitArray = root.getJSONArray("habits")
         val entryArray = root.getJSONArray("entries")
-        require(habitArray.length() <= 1000 && entryArray.length() <= 100000)
-
+        val taskArray = root.optJSONArray("tasks") ?: JSONArray()
+        val noteArray = root.optJSONArray("notes") ?: JSONArray()
+        require(habitArray.length() <= 1000 && entryArray.length() <= 100000 && taskArray.length() <= 10000 && noteArray.length() <= 10000)
         val db = writableDatabase
         db.beginTransaction()
         try {
             val ids = mutableMapOf<Long, Long>()
             val seenOldIds = mutableSetOf<Long>()
             for (i in 0 until habitArray.length()) {
-                val h = habitArray.getJSONObject(i)
-                val oldId = h.getLong("id")
+                val h = habitArray.getJSONObject(i); val oldId = h.getLong("id")
                 require(oldId > 0 && seenOldIds.add(oldId))
-                val name = h.getString("name").trim()
-                val category = h.optString("category", "Личное").trim().ifBlank { "Личное" }
+                val name = h.getString("name").trim(); val category = h.optString("category", "Личное").trim().ifBlank { "Личное" }
                 require(name.isNotBlank() && name.length <= 100 && category.length <= 60)
                 val dayArray = h.getJSONArray("days")
                 val days = (0 until dayArray.length()).map { dayArray.getInt(it) }.toSet()
                 require(days.isNotEmpty() && days.all { it in 1..7 })
                 val rawTime = h.optString("reminderTime", "")
-                require(rawTime.isBlank() || rawTime.matches(Regex("^([01]\\d|2[0-3]):[0-5]\\d$")))
-
+                require(rawTime.isBlank() || validTime(rawTime))
                 val values = ContentValues().apply {
-                    put("name", name)
-                    put("category", category)
-                    put("days", days.sorted().joinToString(","))
+                    put("name", name); put("category", category); put("days", days.sorted().joinToString(","))
                     put("archived", if (h.optBoolean("archived")) 1 else 0)
                     if (rawTime.isBlank()) putNull("reminder_time") else put("reminder_time", rawTime)
                 }
-                val existing = db.rawQuery(
-                    "SELECT id FROM habits WHERE name=? AND category=?",
-                    arrayOf(name, category)
-                )
-                val newId = if (existing.moveToFirst()) {
-                    val existingId = existing.getLong(0)
-                    db.update("habits", values, "id=?", arrayOf(existingId.toString()))
-                    existingId
-                } else db.insertOrThrow("habits", null, values)
-                existing.close()
-                ids[oldId] = newId
+                val existing = db.rawQuery("SELECT id FROM habits WHERE name=? AND category=?", arrayOf(name, category))
+                val newId = if (existing.moveToFirst()) { val existingId = existing.getLong(0); db.update("habits", values, "id=?", arrayOf(existingId.toString())); existingId }
+                    else db.insertOrThrow("habits", null, values)
+                existing.close(); ids[oldId] = newId
             }
-
             for (i in 0 until entryArray.length()) {
-                val e = entryArray.getJSONObject(i)
-                val mappedId = ids[e.getLong("habitId")] ?: continue
-                val date = LocalDate.parse(e.getString("date"))
-                val done = e.getBoolean("done")
-                val values = ContentValues().apply {
-                    put("habit_id", mappedId)
-                    put("date", date.toString())
-                    put("done", if (done) 1 else 0)
-                }
+                val e = entryArray.getJSONObject(i); val mappedId = ids[e.getLong("habitId")] ?: continue
+                val date = LocalDate.parse(e.getString("date")); val done = e.getBoolean("done")
+                val values = ContentValues().apply { put("habit_id", mappedId); put("date", date.toString()); put("done", if (done) 1 else 0) }
                 db.insertWithOnConflict("entries", null, values, SQLiteDatabase.CONFLICT_IGNORE)
             }
+            for (i in 0 until taskArray.length()) {
+                val t = taskArray.getJSONObject(i); val title = t.getString("title").trim()
+                val date = t.getString("dueDate"); LocalDate.parse(date)
+                val dueTime = t.optString("dueTime", "").takeIf { it.isNotBlank() }
+                val reminder = t.optString("reminderTime", "").takeIf { it.isNotBlank() }
+                require(title.isNotBlank() && title.length <= 160 && (dueTime == null || validTime(dueTime)) && (reminder == null || validTime(reminder)))
+                val values = ContentValues().apply {
+                    put("title", title); put("details", t.optString("details", "")); put("due_date", date)
+                    if (dueTime == null) putNull("due_time") else put("due_time", dueTime)
+                    put("repeat_daily", if (t.optBoolean("repeatDaily")) 1 else 0); put("priority", t.optInt("priority", 1).coerceIn(0,2))
+                    put("done", if (t.optBoolean("done")) 1 else 0)
+                    if (reminder == null) putNull("reminder_time") else put("reminder_time", reminder)
+                    put("deleted", if (t.optBoolean("deleted")) 1 else 0)
+                }
+                val existing = db.rawQuery("SELECT id FROM tasks WHERE title=? AND due_date=? AND details=?", arrayOf(title, date, t.optString("details", "")))
+                if (!existing.moveToFirst()) db.insertOrThrow("tasks", null, values)
+                existing.close()
+            }
+            for (i in 0 until noteArray.length()) {
+                val n = noteArray.getJSONObject(i); val body = n.getString("body")
+                require(body.isNotBlank() && body.length <= 12000)
+                val values = ContentValues().apply {
+                    put("title", n.optString("title", "").take(120)); put("body", body); put("color", n.optInt("color", 0).coerceIn(0,7))
+                    put("pinned", if (n.optBoolean("pinned")) 1 else 0); put("updated_at", n.optLong("updatedAt", System.currentTimeMillis()))
+                }
+                val existing = db.rawQuery("SELECT id FROM notes WHERE title=? AND body=?", arrayOf(n.optString("title", ""), body))
+                if (!existing.moveToFirst()) db.insertOrThrow("notes", null, values)
+                existing.close()
+            }
             db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
-        }
+        } finally { db.endTransaction() }
     }
+
+    private fun validTime(value: String) = value.matches(Regex("^([01]\\d|2[0-3]):[0-5]\\d$"))
 }
