@@ -19,9 +19,15 @@ class TaskReminderReceiver : BroadcastReceiver() {
         val db = LevelDatabase(context)
         when (intent.action) {
             ACTION_DONE -> {
+                val task = db.tasks().firstOrNull { it.id == id }
                 db.setTaskDone(id, true)
                 TaskReminderScheduler.cancel(context, id)
                 (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(id.toInt())
+                if (task != null && task.repeatDaily) {
+                    val tomorrow = java.time.LocalDate.now().plusDays(1).toString()
+                    val nextId = db.saveTask(null, task.title, task.details, tomorrow, task.dueTime, true, task.priority, task.reminderTime)
+                    db.tasks().firstOrNull { it.id == nextId }?.let { TaskReminderScheduler.schedule(context, it) }
+                }
                 db.close()
                 return
             }
@@ -52,11 +58,6 @@ class TaskReminderReceiver : BroadcastReceiver() {
                 .addAction(0, "Готово", donePending)
                 .addAction(0, "Через 10 минут", snoozePending)
                 .build())
-        }
-        db.tasks().firstOrNull { it.id == id && it.repeatDaily && !it.done }?.let { task ->
-            val tomorrow = java.time.LocalDate.now().plusDays(1).toString()
-            val nextId = db.saveTask(task.id, task.title, task.details, tomorrow, task.dueTime, true, task.priority, task.reminderTime)
-            db.tasks().firstOrNull { it.id == nextId }?.let { TaskReminderScheduler.schedule(context, it) }
         }
         db.close()
     }
