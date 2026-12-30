@@ -260,7 +260,8 @@ private fun LevelsApp(db: LevelDatabase) {
                         if(backupMessage.isNotBlank()) Text(backupMessage,color=Muted,style=MaterialTheme.typography.labelSmall)
                         Text("Импорт объединяет данные и не перезаписывает существующие отметки.",color=Muted,style=MaterialTheme.typography.labelSmall)
                     }
-                    6 -> WorkspaceScreen(db, refresh) { refresh++ }\n                    7 -> JournalScreen(notes.filter { it.folder == "Дневник" }, { entry -> editingJournal=entry; showJournalDialog=true }, { entry -> db.deleteNote(entry.id); refresh++ })
+                    6 -> WorkspaceScreen(db, refresh) { refresh++ }
+                    7 -> JournalScreen(notes.filter { it.folder == "Дневник" }, { entry -> editingJournal=entry; showJournalDialog=true }, { entry -> db.deleteNote(entry.id); refresh++ })
                 }
             }
         }
