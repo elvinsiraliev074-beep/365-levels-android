@@ -245,18 +245,22 @@ private fun LevelsApp(db: LevelDatabase) {
 private fun dayLabel(d:Int)=listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс").getOrElse(d-1){"?"}
 
 internal fun streak(habit: Habit, entries: List<Entry>, today: LocalDate): Int {
-    var date=today
-    val completedToday = entries.any { it.habitId==habit.id && it.date==today.toString() && it.done }
-    if(date.dayOfWeek.value !in habit.days || !completedToday) date=date.minusDays(1)
-    var count=0
-    var guard=0
-    while(guard<1500 && date.dayOfWeek.value in habit.days) {
-        if(entries.none { it.habitId==habit.id && it.date==date.toString() && it.done }) break
-        count++; date=date.minusDays(1); while(date.dayOfWeek.value !in habit.days && guard<1500) { date=date.minusDays(1); guard++ }
+    if (habit.days.isEmpty()) return 0
+    val completedToday = entries.any { it.habitId == habit.id && it.date == today.toString() && it.done }
+    var date = if (today.dayOfWeek.value in habit.days && completedToday) today else today.minusDays(1)
+    var guard = 0
+    while (date.dayOfWeek.value !in habit.days && guard < 7) { date = date.minusDays(1); guard++ }
+    var count = 0
+    while (guard < 1500 && date.dayOfWeek.value in habit.days) {
+        if (entries.none { it.habitId == habit.id && it.date == date.toString() && it.done }) break
+        count++
+        date = date.minusDays(1)
+        while (date.dayOfWeek.value !in habit.days && guard < 1500) { date = date.minusDays(1); guard++ }
         guard++
     }
     return count
 }
+
 private fun achievementLabels(entries: List<Entry>, habits: List<Habit>): List<String> {
     val completed=entries.count { it.done }
     return buildList {
