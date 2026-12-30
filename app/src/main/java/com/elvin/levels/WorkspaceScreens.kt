@@ -31,6 +31,7 @@ fun WorkspaceScreen(db: LevelDatabase, refreshKey: Int, onChanged: () -> Unit) {
     var showFinance by remember { mutableStateOf(false) }
     var showBudget by remember { mutableStateOf(false) }
     var showGoal by remember { mutableStateOf(false) }
+    var editingGoal by remember { mutableStateOf<SavingsGoal?>(null) }
     var financeMonth by remember { mutableStateOf(YearMonth.now()) }
     val projects = remember(refreshKey) { db.projects() }
     val finance = remember(refreshKey) { db.financeItems() }
@@ -170,8 +171,8 @@ fun WorkspaceScreen(db: LevelDatabase, refreshKey: Int, onChanged: () -> Unit) {
                                 Text("${money.format(g.saved)} ₽ из ${money.format(g.target)} ₽", color = WorkspaceMuted)
                                 Text("Осталось: ${money.format((g.target - g.saved).coerceAtLeast(0))} ₽ · ${(ratio * 100).toInt()}%", color = WorkspaceGreen)
                                 if (g.targetDate != null) Text("Срок: ${g.targetDate}", color = WorkspaceMuted, style = MaterialTheme.typography.labelSmall)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(enabled = g.saved > 0, onClick = { db.saveSavingsGoal(g.id, g.name, g.target, (g.saved - 500).coerceAtLeast(0), g.targetDate); onChanged() }) { Text("−500") }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    OutlinedButton(onClick = { editingGoal = g }) { Text("Изменить сумму") }
                                     Button(enabled = g.saved < g.target, onClick = { db.saveSavingsGoal(g.id, g.name, g.target, (g.saved + 500).coerceAtMost(g.target), g.targetDate); onChanged() }) { Text("+500 ₽") }
                                 }
                             }
@@ -207,6 +208,29 @@ fun WorkspaceScreen(db: LevelDatabase, refreshKey: Int, onChanged: () -> Unit) {
             OutlinedTextField(amount, { amount = it }, label = { Text("Лимит в рублях") }, singleLine = true)
             Text("Период: $monthLabel", color = WorkspaceMuted)
         } }, confirmButton = { val parsed = amount.trim().toLongOrNull(); TextButton(enabled = category.isNotBlank() && parsed != null && parsed > 0, onClick = { db.saveBudget(category, monthKey, parsed!!); showBudget = false; onChanged() }) { Text("Сохранить") } }, dismissButton = { TextButton(onClick = { showBudget = false }) { Text("Отмена") } })
+    }
+    editingGoal?.let { goal ->
+        var newSaved by remember(goal.id) { mutableStateOf(goal.saved.toString()) }
+        AlertDialog(
+            onDismissRequest = { editingGoal = null },
+            title = { Text("Изменить накопления") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(goal.name, color = WorkspaceMuted)
+                    OutlinedTextField(newSaved, { newSaved = it }, label = { Text("Накоплено, ₽") }, singleLine = true)
+                    Text("Цель: ${money.format(goal.target)} ₽", color = WorkspaceMuted)
+                }
+            },
+            confirmButton = {
+                val parsed = newSaved.trim().toLongOrNull()
+                TextButton(enabled = parsed != null && parsed in 0..goal.target, onClick = {
+                    db.saveSavingsGoal(goal.id, goal.name, goal.target, parsed!!, goal.targetDate)
+                    editingGoal = null
+                    onChanged()
+                }) { Text("Сохранить") }
+            },
+            dismissButton = { TextButton(onClick = { editingGoal = null }) { Text("Отмена") } }
+        )
     }
     if (showGoal) {
         var name by remember { mutableStateOf("") }; var target by remember { mutableStateOf("") }; var saved by remember { mutableStateOf("0") }; var date by remember { mutableStateOf("") }
