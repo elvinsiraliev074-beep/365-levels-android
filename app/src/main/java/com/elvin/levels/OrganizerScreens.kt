@@ -2,6 +2,8 @@ package com.elvin.levels
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -98,11 +100,19 @@ fun NoteScreen(
     onPin: (StickyNote) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
+    var selectedFolder by remember { mutableStateOf("Все") }
+    val folders = listOf("Все") + notes.map { it.folder }.distinct().sorted()
     Column(Modifier.fillMaxSize()) {
         Text("Заметки", style = MaterialTheme.typography.titleMedium)
         OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
             placeholder = { Text("Поиск по заметкам") }, leadingIcon = { Icon(Icons.Default.Search, null) })
-        val shown = notes.filter { query.isBlank() || it.title.contains(query, true) || it.body.contains(query, true) }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            folders.forEach { folder ->
+                FilterChip(selected = selectedFolder == folder, onClick = { selectedFolder = folder }, label = { Text(folder) })
+            }
+        }
+        val shown = notes.filter { (selectedFolder == "Все" || it.folder == selectedFolder) &&
+            (query.isBlank() || it.title.contains(query, true) || it.body.contains(query, true)) }
         if (shown.isEmpty()) Text("Заметок пока нет. Создай первую.", color = organizerMuted, modifier = Modifier.padding(vertical = 18.dp))
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
             items(shown, key = { it.id }) { note ->
@@ -156,15 +166,17 @@ fun TaskDialog(initial: TaskItem?, save: (String, String, String, String?, Boole
 }
 
 @Composable
-fun NoteDialog(initial: StickyNote?, save: (String, String, Int, Boolean) -> Unit, close: () -> Unit) {
+fun NoteDialog(initial: StickyNote?, save: (String, String, Int, Boolean, String) -> Unit, close: () -> Unit) {
     var title by remember(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
     var body by remember(initial?.id) { mutableStateOf(initial?.body.orEmpty()) }
     var color by remember(initial?.id) { mutableIntStateOf(initial?.color ?: 0) }
     var pinned by remember(initial?.id) { mutableStateOf(initial?.pinned ?: false) }
+    var folder by remember(initial?.id) { mutableStateOf(initial?.folder ?: "Общее") }
     AlertDialog(onDismissRequest = close, title = { Text(if (initial == null) "Новая заметка" else "Заметка") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(title, { title = it }, label = { Text("Заголовок") }, singleLine = true)
             OutlinedTextField(body, { body = it }, label = { Text("Текст заметки") }, minLines = 4, maxLines = 8)
+            OutlinedTextField(folder, { folder = it.take(40) }, label = { Text("Папка") }, singleLine = true)
             Text("Цвет заметки")
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 organizerNoteColors.forEachIndexed { index, value ->
@@ -173,6 +185,6 @@ fun NoteDialog(initial: StickyNote?, save: (String, String, Int, Boolean) -> Uni
             }
             Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(pinned, { pinned = it }); Text("Закрепить наверху") }
         }
-    }, confirmButton = { TextButton(enabled = body.isNotBlank(), onClick = { save(title, body, color, pinned) }) { Text("Сохранить") } },
+    }, confirmButton = { TextButton(enabled = body.isNotBlank() && folder.isNotBlank(), onClick = { save(title, body, color, pinned, folder.trim()) }) { Text("Сохранить") } },
         dismissButton = { TextButton(onClick = close) { Text("Отмена") } })
 }
