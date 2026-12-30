@@ -54,7 +54,8 @@ fun TaskScreen(
                         Column(Modifier.weight(1f).clickable { onEdit(task) }, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(task.title, color = if (task.done) organizerMuted else Color.White)
                             Text(task.dueDate + (task.dueTime?.let { " · " + it } ?: "") + if (task.repeatDaily) " · ежедневно" else "", color = organizerMuted, style = MaterialTheme.typography.labelSmall)
-                            Text(when(task.priority) { 2 -> "Высокий приоритет"; 0 -> "Низкий приоритет"; else -> "Обычный приоритет" }, color = if(task.priority == 2) Color(0xFFFF9A8B) else organizerMuted, style = MaterialTheme.typography.labelSmall)\n                            if (task.details.isNotBlank()) Text(task.details, maxLines = 2, color = organizerMuted, style = MaterialTheme.typography.bodySmall)
+                            Text(when(task.priority) { 2 -> "Высокий приоритет"; 0 -> "Низкий приоритет"; else -> "Обычный приоритет" }, color = if(task.priority == 2) Color(0xFFFF9A8B) else organizerMuted, style = MaterialTheme.typography.labelSmall)
+                            if (task.details.isNotBlank()) Text(task.details, maxLines = 2, color = organizerMuted, style = MaterialTheme.typography.bodySmall)
                         }
                         IconButton(onClick = { onEdit(task) }) { Icon(Icons.Default.Edit, "Изменить", tint = organizerMuted) }
                         IconButton(onClick = { onDelete(task) }) { Icon(Icons.Default.Delete, "Удалить", tint = organizerMuted) }
