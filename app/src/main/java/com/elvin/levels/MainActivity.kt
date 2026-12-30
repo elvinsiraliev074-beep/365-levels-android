@@ -50,6 +50,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         db = LevelDatabase(this)
         db.rolloverDailyTasks(LocalDate.now())
+        TaskReminderScheduler.scheduleAll(this, db)
         setContent { LevelsApp(db) }
     }
 }
