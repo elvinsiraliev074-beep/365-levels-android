@@ -83,8 +83,30 @@ class LevelDatabase(context: Context) : SQLiteOpenHelper(context, "levels.db", n
     }
 
     fun rolloverDailyTasks(today: LocalDate) {
-        val v = ContentValues().apply { put("due_date", today.toString()); put("done", 0) }
-        writableDatabase.update("tasks", v, "repeat_daily=1 AND due_date<? AND deleted=0", arrayOf(today.toString()))
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val previous = tasks().filter { it.repeatDaily && it.dueDate < today.toString() }
+            previous.forEach { task ->
+                val old = ContentValues().apply { put("repeat_daily", 0) }
+                db.update("tasks", old, "id=?", arrayOf(task.id.toString()))
+                val next = ContentValues().apply {
+                    put("title", task.title)
+                    put("details", task.details)
+                    put("due_date", today.toString())
+                    if (task.dueTime == null) putNull("due_time") else put("due_time", task.dueTime)
+                    put("done", 0)
+                    put("priority", task.priority)
+                    put("repeat_daily", 1)
+                    if (task.reminderTime == null) putNull("reminder_time") else put("reminder_time", task.reminderTime)
+                    put("deleted", 0)
+                }
+                db.insertOrThrow("tasks", null, next)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 
     fun tasks(includeDeleted: Boolean = false): List<TaskItem> {
