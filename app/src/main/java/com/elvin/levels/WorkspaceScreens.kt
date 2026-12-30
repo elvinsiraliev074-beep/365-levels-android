@@ -37,6 +37,7 @@ fun WorkspaceScreen(db: LevelDatabase, refreshKey: Int, onChanged: () -> Unit) {
     var showGoal by remember { mutableStateOf(false) }
     var editingGoal by remember { mutableStateOf<SavingsGoal?>(null) }
     var financeMonth by remember { mutableStateOf(YearMonth.now()) }
+    var financeYear by remember { mutableIntStateOf(LocalDate.now().year) }
     val projects = remember(refreshKey) { db.projects() }
     val finance = remember(refreshKey) { db.financeItems() }
     val goals = remember(refreshKey) { db.savingsGoals() }
@@ -145,6 +146,25 @@ fun WorkspaceScreen(db: LevelDatabase, refreshKey: Int, onChanged: () -> Unit) {
                             Text("Доходы: " + money.format(income) + " ₽", color = WorkspaceGreen)
                             Text("Расходы: " + money.format(expense) + " ₽", color = WorkspaceRed)
                         }
+                    }
+                }
+                val yearFinance = finance.filter { it.date.startsWith("$financeYear-") }
+                val yearIncome = yearFinance.filter { it.income }.sumOf { it.amount }
+                val yearExpense = yearFinance.filter { !it.income }.sumOf { it.amount }
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = WorkspacePanel)) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("Итоги года", style = MaterialTheme.typography.titleSmall)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = { financeYear-- }) { Text("‹") }
+                                Text(financeYear.toString())
+                                TextButton(onClick = { if(financeYear < LocalDate.now().year) financeYear++ }) { Text("›", color = if(financeYear < LocalDate.now().year) MaterialTheme.colorScheme.primary else WorkspaceMuted) }
+                            }
+                        }
+                        Text("Доходы: ${money.format(yearIncome)} ₽", color = WorkspaceGreen)
+                        Text("Расходы: ${money.format(yearExpense)} ₽", color = WorkspaceRed)
+                        Text("Итог: ${money.format(yearIncome-yearExpense)} ₽", style = MaterialTheme.typography.titleMedium)
+                        Text("Операций: ${yearFinance.size}", color = WorkspaceMuted, style = MaterialTheme.typography.labelSmall)
                     }
                 }
                 val byCategory = monthFinance.filter { !it.income }.groupBy { it.category }.mapValues { it.value.sumOf { f -> f.amount } }.toList().sortedByDescending { it.second }
