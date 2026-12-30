@@ -53,6 +53,11 @@ class MainActivity : ComponentActivity() {
         TaskReminderScheduler.scheduleAll(this, db)
         setContent { LevelsApp(db) }
     }
+
+    override fun onResume() {
+        super.onResume()
+        if (::db.isInitialized) ProgressWidgetProvider.refresh(this)
+    }
 }
 
 @Composable
