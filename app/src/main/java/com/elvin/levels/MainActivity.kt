@@ -85,7 +85,9 @@ private fun LevelsApp(db: LevelDatabase) {
     var showTaskDialog by remember { mutableStateOf(false) }
     var editingTask by remember { mutableStateOf<TaskItem?>(null) }
     var showNoteDialog by remember { mutableStateOf(false) }
-    var editingNote by remember { mutableStateOf<StickyNote?>(null) }\n    var showJournalDialog by remember { mutableStateOf(false) }\n    var editingJournal by remember { mutableStateOf<StickyNote?>(null) }
+    var editingNote by remember { mutableStateOf<StickyNote?>(null) }
+    var showJournalDialog by remember { mutableStateOf(false) }
+    var editingJournal by remember { mutableStateOf<StickyNote?>(null) }
     var showArchived by remember { mutableStateOf(false) }
     var month by remember { mutableStateOf(YearMonth.now()) }
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
@@ -271,7 +273,8 @@ private fun LevelsApp(db: LevelDatabase) {
             if(reminder!=null && Build.VERSION.SDK_INT>=33 && ContextCompat.checkSelfPermission(context,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
             refresh++; showTaskDialog=false
         },{showTaskDialog=false})
-        if(showNoteDialog) NoteDialog(editingNote,{title,body,color,pinned,folder -> db.saveNote(editingNote?.id,title,body,color,pinned,folder); refresh++; showNoteDialog=false },{showNoteDialog=false})\n        if(showJournalDialog) JournalDialog(editingJournal,{date,body -> db.saveNote(editingJournal?.id,date,body,3,false,"Дневник"); refresh++; showJournalDialog=false },{showJournalDialog=false})
+        if(showNoteDialog) NoteDialog(editingNote,{title,body,color,pinned,folder -> db.saveNote(editingNote?.id,title,body,color,pinned,folder); refresh++; showNoteDialog=false },{showNoteDialog=false})
+        if(showJournalDialog) JournalDialog(editingJournal,{date,body -> db.saveNote(editingJournal?.id,date,body,3,false,"Дневник"); refresh++; showJournalDialog=false },{showJournalDialog=false})
         if(showAdd) HabitDialog(editing,{name,category,days,reminderTime ->
             val id=db.save(editing?.id,name,category,days,reminderTime)
             db.habits(true).firstOrNull{it.id==id}?.let{ReminderScheduler.scheduleNext(context,it)}
