@@ -22,12 +22,20 @@ data class StickyNote(
     val id: Long, val title: String, val body: String, val color: Int,
     val pinned: Boolean, val updatedAt: Long
 )
+data class ProjectItem(val id: Long, val name: String, val description: String, val status: Int, val updatedAt: Long)
+data class FinanceItem(val id: Long, val title: String, val amount: Long, val category: String, val income: Boolean, val date: String)
 
-class LevelDatabase(context: Context) : SQLiteOpenHelper(context, "levels.db", null, 3) {
+class LevelDatabase(context: Context) : SQLiteOpenHelper(context, "levels.db", null, 4) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE habits(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, category TEXT NOT NULL, days TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0, reminder_time TEXT)")
         db.execSQL("CREATE TABLE entries(habit_id INTEGER NOT NULL, date TEXT NOT NULL, done INTEGER NOT NULL, PRIMARY KEY(habit_id,date), FOREIGN KEY(habit_id) REFERENCES habits(id) ON DELETE CASCADE)")
         createOrganizerTables(db)
+        createWorkspaceTables(db)
+    }
+
+    private fun createWorkspaceTables(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', status INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS finance(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, amount INTEGER NOT NULL, category TEXT NOT NULL, income INTEGER NOT NULL, date TEXT NOT NULL)")
     }
 
     private fun createOrganizerTables(db: SQLiteDatabase) {
@@ -38,6 +46,7 @@ class LevelDatabase(context: Context) : SQLiteOpenHelper(context, "levels.db", n
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) db.execSQL("ALTER TABLE habits ADD COLUMN reminder_time TEXT")
         if (oldVersion < 3) createOrganizerTables(db)
+        if (oldVersion < 4) createWorkspaceTables(db)
     }
 
     fun habits(includeArchived: Boolean = false): List<Habit> {
@@ -170,6 +179,42 @@ class LevelDatabase(context: Context) : SQLiteOpenHelper(context, "levels.db", n
 
     fun deleteNote(id: Long) { writableDatabase.delete("notes", "id=?", arrayOf(id.toString())) }
 
+
+    fun projects(): List<ProjectItem> {
+        val out = mutableListOf<ProjectItem>()
+        readableDatabase.query("projects", null, null, null, null, null, "updated_at DESC").use { c ->
+            while (c.moveToNext()) out += ProjectItem(c.getLong(0), c.getString(1), c.getString(2), c.getInt(3), c.getLong(4))
+        }
+        return out
+    }
+
+    fun saveProject(id: Long?, name: String, description: String, status: Int): Long {
+        require(name.isNotBlank() && name.length <= 120 && description.length <= 2000 && status in 0..2)
+        val values = ContentValues().apply { put("name", name.trim()); put("description", description.trim()); put("status", status); put("updated_at", System.currentTimeMillis()) }
+        return if (id == null) writableDatabase.insertOrThrow("projects", null, values) else {
+            writableDatabase.update("projects", values, "id=?", arrayOf(id.toString())); id
+        }
+    }
+
+    fun deleteProject(id: Long) { writableDatabase.delete("projects", "id=?", arrayOf(id.toString())) }
+
+    fun financeItems(): List<FinanceItem> {
+        val out = mutableListOf<FinanceItem>()
+        readableDatabase.query("finance", null, null, null, null, null, "date DESC, id DESC").use { c ->
+            while (c.moveToNext()) out += FinanceItem(c.getLong(0), c.getString(1), c.getLong(2), c.getString(3), c.getInt(4) == 1, c.getString(5))
+        }
+        return out
+    }
+
+    fun addFinance(title: String, amount: Long, category: String, income: Boolean, date: String) {
+        require(title.isNotBlank() && title.length <= 120 && amount > 0 && category.isNotBlank() && category.length <= 60)
+        LocalDate.parse(date)
+        val values = ContentValues().apply { put("title", title.trim()); put("amount", amount); put("category", category.trim()); put("income", if (income) 1 else 0); put("date", date) }
+        writableDatabase.insertOrThrow("finance", null, values)
+    }
+
+    fun deleteFinance(id: Long) { writableDatabase.delete("finance", "id=?", arrayOf(id.toString())) }
+
     fun backup(): String {
         val root = JSONObject()
         val habitArray = JSONArray()
@@ -184,8 +229,12 @@ class LevelDatabase(context: Context) : SQLiteOpenHelper(context, "levels.db", n
         val noteArray = JSONArray()
         notes().forEach { n -> noteArray.put(JSONObject().put("id", n.id).put("title", n.title).put("body", n.body)
             .put("color", n.color).put("pinned", n.pinned).put("updatedAt", n.updatedAt)) }
-        return root.put("format", 2).put("habits", habitArray).put("entries", entryArray)
-            .put("tasks", taskArray).put("notes", noteArray).toString(2)
+        val projectArray = JSONArray()
+        projects().forEach { p -> projectArray.put(JSONObject().put("name", p.name).put("description", p.description).put("status", p.status).put("updatedAt", p.updatedAt)) }
+        val financeArray = JSONArray()
+        financeItems().forEach { f -> financeArray.put(JSONObject().put("title", f.title).put("amount", f.amount).put("category", f.category).put("income", f.income).put("date", f.date)) }
+        return root.put("format", 3).put("habits", habitArray).put("entries", entryArray)
+            .put("tasks", taskArray).put("notes", noteArray).put("projects", projectArray).put("finance", financeArray).toString(2)
     }
 
     private fun deletedTaskIds(): Set<Long> {
@@ -198,12 +247,14 @@ class LevelDatabase(context: Context) : SQLiteOpenHelper(context, "levels.db", n
         require(json.length <= 10_000_000) { "Backup file is too large" }
         val root = JSONObject(json)
         val format = root.getInt("format")
-        require(format in 1..2)
+        require(format in 1..3)
         val habitArray = root.getJSONArray("habits")
         val entryArray = root.getJSONArray("entries")
         val taskArray = root.optJSONArray("tasks") ?: JSONArray()
         val noteArray = root.optJSONArray("notes") ?: JSONArray()
-        require(habitArray.length() <= 1000 && entryArray.length() <= 100000 && taskArray.length() <= 10000 && noteArray.length() <= 10000)
+        val projectArray = root.optJSONArray("projects") ?: JSONArray()
+        val financeArray = root.optJSONArray("finance") ?: JSONArray()
+        require(habitArray.length() <= 1000 && entryArray.length() <= 100000 && taskArray.length() <= 10000 && noteArray.length() <= 10000 && projectArray.length() <= 10000 && financeArray.length() <= 100000)
         val db = writableDatabase
         db.beginTransaction()
         try {
@@ -263,6 +314,26 @@ class LevelDatabase(context: Context) : SQLiteOpenHelper(context, "levels.db", n
                 val existing = db.rawQuery("SELECT id FROM notes WHERE title=? AND body=?", arrayOf(n.optString("title", ""), body))
                 if (!existing.moveToFirst()) db.insertOrThrow("notes", null, values)
                 existing.close()
+            }
+            for (i in 0 until projectArray.length()) {
+                val p = projectArray.getJSONObject(i); val name = p.getString("name").trim()
+                require(name.isNotBlank() && name.length <= 120)
+                val exists = db.rawQuery("SELECT id FROM projects WHERE name=?", arrayOf(name))
+                if (!exists.moveToFirst()) db.insertOrThrow("projects", null, ContentValues().apply {
+                    put("name", name); put("description", p.optString("description", "").take(2000)); put("status", p.optInt("status", 0).coerceIn(0,2)); put("updated_at", p.optLong("updatedAt", System.currentTimeMillis()))
+                })
+                exists.close()
+            }
+            for (i in 0 until financeArray.length()) {
+                val f = financeArray.getJSONObject(i); val title = f.getString("title").trim(); val amount = f.getLong("amount")
+                val date = f.getString("date"); LocalDate.parse(date)
+                require(title.isNotBlank() && title.length <= 120 && amount > 0)
+                val category = f.optString("category", "Другое").take(60)
+                val exists = db.rawQuery("SELECT id FROM finance WHERE title=? AND amount=? AND date=? AND income=?", arrayOf(title, amount.toString(), date, if(f.optBoolean("income")) "1" else "0"))
+                if (!exists.moveToFirst()) db.insertOrThrow("finance", null, ContentValues().apply {
+                    put("title", title); put("amount", amount); put("category", category); put("income", if(f.optBoolean("income")) 1 else 0); put("date", date)
+                })
+                exists.close()
             }
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
