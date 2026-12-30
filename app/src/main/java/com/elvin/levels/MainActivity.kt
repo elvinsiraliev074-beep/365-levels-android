@@ -31,6 +31,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.LocalContext
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -486,28 +488,66 @@ private fun bestHabitStreak(habit:Habit,entries:List<Entry>):Int {
     var name by remember(initial?.id){mutableStateOf(initial?.name.orEmpty())}
     var category by remember(initial?.id){mutableStateOf(initial?.category ?: "Личное")}
     var reminderTime by remember(initial?.id){mutableStateOf(initial?.reminderTime ?: "")}
-    val selected= remember(initial?.id){ mutableStateListOf<Int>().apply { addAll(initial?.days ?: setOf(1,2,3,4,5,6,7)) } }
-    AlertDialog(onDismissRequest=close,title={Text(if(initial==null) "Новая привычка" else "Изменить привычку",fontWeight=FontWeight.Bold)},text={
-        Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
-            Text("СОЗДАЙ СВОЙ РИТМ",color=Color(0xFF9B8CFF),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)
-            OutlinedTextField(name,{name=it},label={Text("Название привычки")},singleLine=true,modifier=Modifier.fillMaxWidth())
-            OutlinedTextField(category,{category=it},label={Text("Категория")},singleLine=true,modifier=Modifier.fillMaxWidth())
-            OutlinedTextField(reminderTime,{reminderTime=it},label={Text("Напоминание · ЧЧ:ММ")},placeholder={Text("Например, 19:30")},singleLine=true,modifier=Modifier.fillMaxWidth(),supportingText={Text("Необязательно")})
-            Text("РАСПИСАНИЕ",fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelMedium)
-            Text("В какие дни выполнять привычку?",color=Muted,style=MaterialTheme.typography.bodySmall)
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(3.dp)) {
-                (1..7).forEach { d ->
-                    val chosen=d in selected
-                    Box(Modifier.weight(1f).height(44.dp).background(if(chosen) Color(0xFF4A3C78) else Color(0xFF252638),RoundedCornerShape(10.dp)).clickable {
-                        if(chosen) selected.remove(d) else selected.add(d)
-                    },contentAlignment=Alignment.Center) {
-                        Text(dayLabel(d),color=if(chosen) Color.White else Muted,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.labelSmall)
+    val selected=remember(initial?.id){mutableStateListOf<Int>().apply{addAll(initial?.days ?: setOf(1,2,3,4,5,6,7))}}
+    val categories=listOf("Личное","Здоровье","Спорт","Учёба","Работа","Финансы")
+    val validTime=reminderTime.isBlank()||reminderTime.matches(Regex("^([01]\\d|2[0-3]):[0-5]\\d$"))
+    Dialog(onDismissRequest=close) {
+        Surface(modifier=Modifier.fillMaxWidth().heightIn(max=760.dp),shape=RoundedCornerShape(28.dp),color=Color(0xFF151827),tonalElevation=8.dp) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                    Column(verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                        Text(if(initial==null) "Новая привычка" else "Настроить привычку",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold,color=Color.White)
+                        Text("Маленькие действия. Большой результат.",style=MaterialTheme.typography.bodySmall,color=Muted)
+                    }
+                    IconButton(onClick=close){Text("✕",color=Muted,style=MaterialTheme.typography.titleLarge)}
+                }
+                Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Text("НАЗВАНИЕ",color=Color(0xFFAA9BFF),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)
+                    OutlinedTextField(value=name,onValueChange={name=it},placeholder={Text("Например, читать 20 минут")},singleLine=true,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(15.dp))
+                }
+                Column(verticalArrangement=Arrangement.spacedBy(9.dp)) {
+                    Text("КАТЕГОРИЯ",color=Color(0xFFAA9BFF),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)
+                    Column(verticalArrangement=Arrangement.spacedBy(7.dp)) {
+                        categories.chunked(3).forEach { group ->
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+                                group.forEach { item ->
+                                    val chosen=category==item
+                                    Surface(onClick={category=item},modifier=Modifier.weight(1f),shape=RoundedCornerShape(12.dp),color=if(chosen) Color(0xFF493B7A) else Color(0xFF222638),border=if(chosen) androidx.compose.foundation.BorderStroke(1.dp,Color(0xFFAA9BFF)) else null) {
+                                        Box(Modifier.padding(vertical=11.dp),contentAlignment=Alignment.Center){Text(item,color=if(chosen) Color.White else Muted,style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.SemiBold)}
+                                    }
+                                }
+                                repeat(3-group.size){Spacer(Modifier.weight(1f))}
+                            }
+                        }
                     }
                 }
+                Column(verticalArrangement=Arrangement.spacedBy(9.dp)) {
+                    Text("РАСПИСАНИЕ",color=Color(0xFFAA9BFF),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)
+                    Text("Выбери дни, в которые будешь выполнять привычку",color=Muted,style=MaterialTheme.typography.bodySmall)
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                        (1..7).forEach { day ->
+                            val chosen=day in selected
+                            Surface(onClick={if(chosen) selected.remove(day) else selected.add(day)},modifier=Modifier.weight(1f).height(48.dp),shape=RoundedCornerShape(12.dp),color=if(chosen) Color(0xFF6D5AC5) else Color(0xFF252A3D),border=if(chosen) androidx.compose.foundation.BorderStroke(1.dp,Color(0xFFB7A8FF)) else null) {
+                                Box(contentAlignment=Alignment.Center){Text(dayLabel(day),color=if(chosen) Color.White else Muted,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelMedium)}
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                        Text(if(selected.size==7) "Каждый день" else selected.sorted().joinToString(" · "){dayLabel(it)},color=Color(0xFFD8D0FF),style=MaterialTheme.typography.labelSmall)
+                        Text(selected.size.toString()+"/7 дней",color=Muted,style=MaterialTheme.typography.labelSmall)
+                    }
+                }
+                Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Text("НАПОМИНАНИЕ",color=Color(0xFFAA9BFF),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)
+                    OutlinedTextField(value=reminderTime,onValueChange={reminderTime=it},placeholder={Text("19:30")},label={Text("Время · ЧЧ:ММ")},singleLine=true,isError=!validTime,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(15.dp),supportingText={Text(if(validTime) "Необязательно — можно оставить пустым" else "Введи время в формате 19:30")})
+                }
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick=close,modifier=Modifier.weight(1f),shape=RoundedCornerShape(14.dp)){Text("Отмена")}
+                    Button(onClick={save(name.trim(),category,selected.toSet(),reminderTime.takeIf{it.isNotBlank()})},enabled=name.isNotBlank()&&selected.isNotEmpty()&&validTime,modifier=Modifier.weight(1f),shape=RoundedCornerShape(14.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF7867D8))) {Text("Сохранить",fontWeight=FontWeight.Bold)}
+                }
             }
-            Text(selected.size.toString()+" из 7 дней выбрано",color=Muted,style=MaterialTheme.typography.labelSmall)
         }
-    },confirmButton={TextButton(enabled=name.isNotBlank()&&selected.isNotEmpty()&&(reminderTime.isBlank()||reminderTime.matches(Regex("^([01]\\d|2[0-3]):[0-5]\\d$"))),onClick={save(name,category,selected.toSet(),reminderTime.takeIf{it.isNotBlank()})}){Text("Сохранить")}},dismissButton={TextButton(onClick=close){Text("Отмена")}})
+    }
 }
 private fun dayLabel(d:Int)=listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс").getOrElse(d-1){"?"}
 
