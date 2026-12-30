@@ -3,7 +3,9 @@ package com.elvin.levels
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent\nimport androidx.activity.compose.rememberLauncherForActivityResult\nimport androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -24,7 +26,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalContext\nimport java.io.BufferedReader\nimport java.io.InputStreamReader
+import androidx.compose.ui.platform.LocalContext
+import java.io.BufferedReader
+import java.io.InputStreamReader
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -49,7 +53,13 @@ class MainActivity : ComponentActivity() {
 private fun LevelsApp(db: LevelDatabase) {
     val context = LocalContext.current
     var refresh by remember { mutableIntStateOf(0) }
-    var tab by remember { mutableIntStateOf(0) }\n    var backupMessage by remember { mutableStateOf("") }\n    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->\n        if (uri != null) {\n            val result = runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: error("Не удалось открыть файл") }.onSuccess { db.restore(it); refresh++; backupMessage = "Резервная копия импортирована" }.onFailure { backupMessage = "Ошибка импорта: проверь JSON-файл" }\n        }\n    }
+    var tab by remember { mutableIntStateOf(0) }
+    var backupMessage by remember { mutableStateOf("") }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val result = runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: error("Не удалось открыть файл") }.onSuccess { db.restore(it); refresh++; backupMessage = "Резервная копия импортирована" }.onFailure { backupMessage = "Ошибка импорта: проверь JSON-файл" }
+        }
+    }
     var showAdd by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Habit?>(null) }
     var showArchived by remember { mutableStateOf(false) }
@@ -179,7 +189,9 @@ private fun LevelsApp(db: LevelDatabase) {
                             val intent=Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_TEXT,db.backup())
                             // Text export is shareable without exposing database files.
                         },modifier=Modifier.fillMaxWidth()) { Text("Подготовить резервную копию") }
-                        Button(onClick={importLauncher.launch(arrayOf("application/json","text/plain"))},modifier=Modifier.fillMaxWidth()) { Text("Импортировать JSON") }\n                        if(backupMessage.isNotBlank()) Text(backupMessage,color=Muted,style=MaterialTheme.typography.labelSmall)\n                        Text("Импорт объединяет данные и не перезаписывает существующие отметки.",color=Muted,style=MaterialTheme.typography.labelSmall)
+                        Button(onClick={importLauncher.launch(arrayOf("application/json","text/plain"))},modifier=Modifier.fillMaxWidth()) { Text("Импортировать JSON") }
+                        if(backupMessage.isNotBlank()) Text(backupMessage,color=Muted,style=MaterialTheme.typography.labelSmall)
+                        Text("Импорт объединяет данные и не перезаписывает существующие отметки.",color=Muted,style=MaterialTheme.typography.labelSmall)
                     }
                 }
             }
