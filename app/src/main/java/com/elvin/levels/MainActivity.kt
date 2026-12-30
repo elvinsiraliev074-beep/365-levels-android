@@ -197,10 +197,7 @@ private fun LevelsApp(db: LevelDatabase) {
                             achievementLabels(entries, active).forEach { Text("✓ $it",color=Muted,style=MaterialTheme.typography.labelSmall) }
                         }
                         Spacer(Modifier.height(12.dp))
-                        Button(onClick={
-                            val intent=Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_TEXT,db.backup())
-                            // Text export is shareable without exposing database files.
-                        },modifier=Modifier.fillMaxWidth()) { Text("Подготовить резервную копию") }
+                        Button(onClick={exportLauncher.launch("365-levels-backup.json")},modifier=Modifier.fillMaxWidth()) { Text("Сохранить резервную копию") }
                         Button(onClick={importLauncher.launch(arrayOf("application/json","text/plain"))},modifier=Modifier.fillMaxWidth()) { Text("Импортировать JSON") }
                         if(backupMessage.isNotBlank()) Text(backupMessage,color=Muted,style=MaterialTheme.typography.labelSmall)
                         Text("Импорт объединяет данные и не перезаписывает существующие отметки.",color=Muted,style=MaterialTheme.typography.labelSmall)
