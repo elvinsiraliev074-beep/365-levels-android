@@ -12,7 +12,7 @@ data class Habit(
     val id: Long, val name: String, val category: String, val days: Set<Int>,
     val archived: Boolean, val reminderTime: String?
 )
-data class Entry(val habitId: Long, val date: String, val done: Boolean)
+data class Entry(val habitId: Long, val date: String, val done: Boolean, val skipped: Boolean = false)
 data class TaskItem(
     val id: Long, val title: String, val details: String, val dueDate: String,
     val dueTime: String?, val repeatDaily: Boolean, val priority: Int,
@@ -25,10 +25,10 @@ data class StickyNote(
 data class ProjectItem(val id: Long, val name: String, val description: String, val status: Int, val updatedAt: Long)
 data class FinanceItem(val id: Long, val title: String, val amount: Long, val category: String, val income: Boolean, val date: String)
 
-class LevelDatabase(context: Context) : SQLiteOpenHelper(context, "levels.db", null, 4) {
+class LevelDatabase(context: Context) : SQLiteOpenHelper(context, "levels.db", null, 5) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE habits(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, category TEXT NOT NULL, days TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0, reminder_time TEXT)")
-        db.execSQL("CREATE TABLE entries(habit_id INTEGER NOT NULL, date TEXT NOT NULL, done INTEGER NOT NULL, PRIMARY KEY(habit_id,date), FOREIGN KEY(habit_id) REFERENCES habits(id) ON DELETE CASCADE)")
+        db.execSQL("CREATE TABLE entries(habit_id INTEGER NOT NULL, date TEXT NOT NULL, done INTEGER NOT NULL, skipped INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(habit_id,date), FOREIGN KEY(habit_id) REFERENCES habits(id) ON DELETE CASCADE)")
         createOrganizerTables(db)
         createWorkspaceTables(db)
     }
@@ -47,6 +47,7 @@ class LevelDatabase(context: Context) : SQLiteOpenHelper(context, "levels.db", n
         if (oldVersion < 2) db.execSQL("ALTER TABLE habits ADD COLUMN reminder_time TEXT")
         if (oldVersion < 3) createOrganizerTables(db)
         if (oldVersion < 4) createWorkspaceTables(db)
+        if (oldVersion < 5) db.execSQL("ALTER TABLE entries ADD COLUMN skipped INTEGER NOT NULL DEFAULT 0")
     }
 
     fun habits(includeArchived: Boolean = false): List<Habit> {
@@ -78,8 +79,8 @@ class LevelDatabase(context: Context) : SQLiteOpenHelper(context, "levels.db", n
 
     fun entries(): List<Entry> {
         val out = mutableListOf<Entry>()
-        readableDatabase.rawQuery("SELECT habit_id,date,done FROM entries ORDER BY date", null).use { c ->
-            while (c.moveToNext()) out += Entry(c.getLong(0), c.getString(1), c.getInt(2) == 1)
+        readableDatabase.rawQuery("SELECT habit_id,date,done,skipped FROM entries ORDER BY date", null).use { c ->
+            while (c.moveToNext()) out += Entry(c.getLong(0), c.getString(1), c.getInt(2) == 1, c.getInt(3) == 1)
         }
         return out
     }
@@ -87,7 +88,17 @@ class LevelDatabase(context: Context) : SQLiteOpenHelper(context, "levels.db", n
     fun mark(id: Long, date: LocalDate, done: Boolean) {
         val habit = habits(true).firstOrNull { it.id == id } ?: return
         if (habit.archived || date.dayOfWeek.value !in habit.days) return
-        val values = ContentValues().apply { put("habit_id", id); put("date", date.toString()); put("done", if (done) 1 else 0) }
+        val values = ContentValues().apply { put("habit_id", id); put("date", date.toString()); put("done", if (done) 1 else 0); put("skipped", 0) }
+        writableDatabase.insertWithOnConflict("entries", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun skip(id: Long, date: LocalDate, skipped: Boolean) {
+        val habit = habits(true).firstOrNull { it.id == id } ?: return
+        if (habit.archived || date.dayOfWeek.value !in habit.days) return
+        val values = ContentValues().apply {
+            put("habit_id", id); put("date", date.toString())
+            put("done", 0); put("skipped", if (skipped) 1 else 0)
+        }
         writableDatabase.insertWithOnConflict("entries", null, values, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
@@ -221,7 +232,7 @@ class LevelDatabase(context: Context) : SQLiteOpenHelper(context, "levels.db", n
         habits(true).forEach { h -> habitArray.put(JSONObject().put("id", h.id).put("name", h.name).put("category", h.category)
             .put("days", JSONArray(h.days.sorted())).put("archived", h.archived).put("reminderTime", h.reminderTime)) }
         val entryArray = JSONArray()
-        entries().forEach { e -> entryArray.put(JSONObject().put("habitId", e.habitId).put("date", e.date).put("done", e.done)) }
+        entries().forEach { e -> entryArray.put(JSONObject().put("habitId", e.habitId).put("date", e.date).put("done", e.done).put("skipped", e.skipped)) }
         val taskArray = JSONArray()
         tasks(true).forEach { t -> taskArray.put(JSONObject().put("id", t.id).put("title", t.title).put("details", t.details)
             .put("dueDate", t.dueDate).put("dueTime", t.dueTime).put("repeatDaily", t.repeatDaily).put("priority", t.priority)
@@ -233,7 +244,7 @@ class LevelDatabase(context: Context) : SQLiteOpenHelper(context, "levels.db", n
         projects().forEach { p -> projectArray.put(JSONObject().put("name", p.name).put("description", p.description).put("status", p.status).put("updatedAt", p.updatedAt)) }
         val financeArray = JSONArray()
         financeItems().forEach { f -> financeArray.put(JSONObject().put("title", f.title).put("amount", f.amount).put("category", f.category).put("income", f.income).put("date", f.date)) }
-        return root.put("format", 3).put("habits", habitArray).put("entries", entryArray)
+        return root.put("format", 4).put("habits", habitArray).put("entries", entryArray)
             .put("tasks", taskArray).put("notes", noteArray).put("projects", projectArray).put("finance", financeArray).toString(2)
     }
 
@@ -247,7 +258,7 @@ class LevelDatabase(context: Context) : SQLiteOpenHelper(context, "levels.db", n
         require(json.length <= 10_000_000) { "Backup file is too large" }
         val root = JSONObject(json)
         val format = root.getInt("format")
-        require(format in 1..3)
+        require(format in 1..4)
         val habitArray = root.getJSONArray("habits")
         val entryArray = root.getJSONArray("entries")
         val taskArray = root.optJSONArray("tasks") ?: JSONArray()
@@ -283,7 +294,7 @@ class LevelDatabase(context: Context) : SQLiteOpenHelper(context, "levels.db", n
             for (i in 0 until entryArray.length()) {
                 val e = entryArray.getJSONObject(i); val mappedId = ids[e.getLong("habitId")] ?: continue
                 val date = LocalDate.parse(e.getString("date")); val done = e.getBoolean("done")
-                val values = ContentValues().apply { put("habit_id", mappedId); put("date", date.toString()); put("done", if (done) 1 else 0) }
+                val values = ContentValues().apply { put("habit_id", mappedId); put("date", date.toString()); put("done", if (done) 1 else 0); put("skipped", if (e.optBoolean("skipped")) 1 else 0) }
                 db.insertWithOnConflict("entries", null, values, SQLiteDatabase.CONFLICT_IGNORE)
             }
             for (i in 0 until taskArray.length()) {
