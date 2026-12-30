@@ -152,7 +152,7 @@ private fun LevelsApp(db: LevelDatabase) {
                         LazyColumn(Modifier.weight(1f), contentPadding=PaddingValues(vertical=8.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                             items(scheduledToday, key={it.id}) { h ->
                                 val checked = entries.any { it.habitId==h.id && it.date==today.toString() && it.done }
-                                HabitRow(h,checked,{ db.mark(h.id,today,!checked); refresh++ }, { editing=h; showAdd=true })
+                                HabitRow(h,checked,{ db.mark(h.id,today,!checked); ProgressWidgetProvider.refresh(context); refresh++ }, { editing=h; showAdd=true })
                             }
                         }
                     }
@@ -169,7 +169,7 @@ private fun LevelsApp(db: LevelDatabase) {
                                 CardBlock {
                                     Row(verticalAlignment=Alignment.CenterVertically) {
                                         Column(Modifier.weight(1f)) { Text(h.name,fontWeight=FontWeight.SemiBold); Text("${h.category} · ${h.days.sorted().joinToString(" "){ dayLabel(it) }}",color=Muted,style=MaterialTheme.typography.labelSmall) }
-                                        TextButton(onClick={db.archive(h.id,!h.archived); db.habits(true).firstOrNull{it.id==h.id}?.let{ReminderScheduler.scheduleNext(context,it)}; if(!h.archived) ReminderScheduler.cancel(context,h.id); refresh++}) { Text(if(h.archived) "Вернуть" else "В архив") }
+                                        TextButton(onClick={db.archive(h.id,!h.archived); db.habits(true).firstOrNull{it.id==h.id}?.let{ReminderScheduler.scheduleNext(context,it)}; if(!h.archived) ReminderScheduler.cancel(context,h.id); ProgressWidgetProvider.refresh(context); refresh++}) { Text(if(h.archived) "Вернуть" else "В архив") }
                                         TextButton(onClick={editing=h;showAdd=true}) { Text("Изменить") }
                                     }
                                 }
@@ -253,7 +253,7 @@ private fun LevelsApp(db: LevelDatabase) {
             val id=db.save(editing?.id,name,category,days,reminderTime)
             db.habits(true).firstOrNull{it.id==id}?.let{ReminderScheduler.scheduleNext(context,it)}
             if(reminderTime!=null && Build.VERSION.SDK_INT>=33 && ContextCompat.checkSelfPermission(context,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-            refresh++;showAdd=false
+            ProgressWidgetProvider.refresh(context); refresh++;showAdd=false
         },{showAdd=false})
     }
 }
