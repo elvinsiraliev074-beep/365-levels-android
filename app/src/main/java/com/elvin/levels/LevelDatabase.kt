@@ -82,7 +82,12 @@ class LevelDatabase(context: Context) : SQLiteOpenHelper(context, "levels.db", n
         writableDatabase.insertWithOnConflict("entries", null, values, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
-    fun rolloverDailyTasks(today: LocalDate) {\n        val v = ContentValues().apply { put("due_date", today.toString()); put("done", 0) }\n        writableDatabase.update("tasks", v, "repeat_daily=1 AND due_date<? AND deleted=0", arrayOf(today.toString()))\n    }\n\n    fun tasks(includeDeleted: Boolean = false): List<TaskItem> {
+    fun rolloverDailyTasks(today: LocalDate) {
+        val v = ContentValues().apply { put("due_date", today.toString()); put("done", 0) }
+        writableDatabase.update("tasks", v, "repeat_daily=1 AND due_date<? AND deleted=0", arrayOf(today.toString()))
+    }
+
+    fun tasks(includeDeleted: Boolean = false): List<TaskItem> {
         val out = mutableListOf<TaskItem>()
         readableDatabase.query("tasks", null, if (includeDeleted) null else "deleted=0", null, null, null, "due_date ASC, priority DESC, id DESC").use { c ->
             while (c.moveToNext()) out += TaskItem(c.getLong(0), c.getString(1), c.getString(2), c.getString(3),
