@@ -244,9 +244,9 @@ private fun LevelsApp(db: LevelDatabase) {
 }
 private fun dayLabel(d:Int)=listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс").getOrElse(d-1){"?"}
 
-private fun streak(habit: Habit, entries: List<Entry>, today: LocalDate): Int {
+internal fun streak(habit: Habit, entries: List<Entry>, today: LocalDate): Int {
     var date=today
-    if(date.dayOfWeek.value !in habit.days) date=date.minusDays(1)
+    val completedToday = entries.any { it.habitId==habit.id && it.date==today.toString() && it.done }\n    if(date.dayOfWeek.value !in habit.days || !completedToday) date=date.minusDays(1)
     var count=0
     var guard=0
     while(guard<1500 && date.dayOfWeek.value in habit.days) {
