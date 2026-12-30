@@ -236,6 +236,22 @@ private fun LevelsApp(db: LevelDatabase) {
                             val monthDone=entries.count { it.done && it.date.startsWith(today.toString().substring(0,7)) }
                             Text("Выполнено за 7 дней: $weekDone")
                             Text("Выполнено за месяц: $monthDone")
+                            Text("Годовая динамика · ${today.year}",fontWeight=FontWeight.SemiBold)
+                            (1..today.monthValue).forEach { monthNumber ->
+                                val monthKey = "%04d-%02d".format(today.year, monthNumber)
+                                val monthCount = entries.count { it.done && it.date.startsWith(monthKey) }
+                                val monthLabel = java.time.Month.of(monthNumber).getDisplayName(java.time.format.TextStyle.SHORT, Locale("ru")).replace(".", "")
+                                Column(verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                                        Text(monthLabel,style=MaterialTheme.typography.labelMedium)
+                                        Text("$monthCount",color=Muted,style=MaterialTheme.typography.labelSmall)
+                                    }
+                                    LinearProgressIndicator(
+                                        progress={ if (monthDone == 0 && monthCount == 0) 0f else monthCount.toFloat() / (1 + (0 until today.monthValue).maxOfOrNull { m -> entries.count { it.done && it.date.startsWith("%04d-%02d".format(today.year, m + 1)) } }!!).coerceAtLeast(1) },
+                                        modifier=Modifier.fillMaxWidth(), color=Blue
+                                    )
+                                }
+                            }
                             Text("Эффективность привычек за месяц",fontWeight=FontWeight.SemiBold)
                             active.take(6).forEach { habit ->
                                 val monthStart = today.withDayOfMonth(1)
