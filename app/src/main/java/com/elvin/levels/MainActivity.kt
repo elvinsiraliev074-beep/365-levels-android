@@ -286,8 +286,9 @@ private fun LevelsApp(db: LevelDatabase) {
                             Text("Моя эволюция",fontWeight=FontWeight.SemiBold)
                             val recentStart = today.minusDays(29)
                             val recentPlanned = active.sumOf { habit -> (0L..29L).count { offset -> recentStart.plusDays(offset).dayOfWeek.value in habit.days } }
-                            val recentDone = entries.count { e -> e.done && runCatching { LocalDate.parse(e.date) }.getOrNull()?.let { !it.isBefore(recentStart) && !it.isAfter(today) } == true }
-                            val recentRest = entries.count { e -> e.skipped && runCatching { LocalDate.parse(e.date) }.getOrNull()?.let { !it.isBefore(recentStart) && !it.isAfter(today) } == true }
+                            val activeHabitIds = active.map { it.id }.toSet()
+                            val recentDone = entries.count { e -> e.habitId in activeHabitIds && e.done && runCatching { LocalDate.parse(e.date) }.getOrNull()?.let { !it.isBefore(recentStart) && !it.isAfter(today) } == true }
+                            val recentRest = entries.count { e -> e.habitId in activeHabitIds && e.skipped && runCatching { LocalDate.parse(e.date) }.getOrNull()?.let { !it.isBefore(recentStart) && !it.isAfter(today) } == true }
                             val regularity = if(recentPlanned==0) 0 else (recentDone*100/recentPlanned).coerceAtMost(100)
                             Text("Регулярность за 30 дней: $regularity% · $recentDone из $recentPlanned",color=Muted,style=MaterialTheme.typography.labelSmall)
                             if(recentRest>0) Text("Запланированных выходных: $recentRest",color=Muted,style=MaterialTheme.typography.labelSmall)
