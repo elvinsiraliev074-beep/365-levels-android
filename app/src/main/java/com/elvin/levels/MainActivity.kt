@@ -69,7 +69,7 @@ private fun LevelsApp(db: LevelDatabase) {
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            val result = runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: error("Не удалось открыть файл") }.onSuccess { db.restore(it); ReminderScheduler.scheduleAll(context, db); refresh++; backupMessage = "Резервная копия импортирована" }.onFailure { backupMessage = "Ошибка импорта: проверь JSON-файл" }
+            val result = runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: error("Не удалось открыть файл") }.onSuccess { db.restore(it); ReminderScheduler.scheduleAll(context, db); TaskReminderScheduler.scheduleAll(context, db); refresh++; backupMessage = "Резервная копия импортирована" }.onFailure { backupMessage = "Ошибка импорта: проверь JSON-файл" }
         }
     }
     var showAdd by remember { mutableStateOf(false) }
@@ -214,7 +214,12 @@ private fun LevelsApp(db: LevelDatabase) {
                 }
             }
         }
-        if(showTaskDialog) TaskDialog(editingTask,{title,details,date,time,repeat,priority,reminder -> db.saveTask(editingTask?.id,title,details,date,time,repeat,priority,reminder); refresh++; showTaskDialog=false },{showTaskDialog=false})
+        if(showTaskDialog) TaskDialog(editingTask,{title,details,date,time,repeat,priority,reminder ->
+            val id=db.saveTask(editingTask?.id,title,details,date,time,repeat,priority,reminder)
+            db.tasks().firstOrNull{it.id==id}?.let{TaskReminderScheduler.schedule(context,it)}
+            if(reminder!=null && Build.VERSION.SDK_INT>=33 && ContextCompat.checkSelfPermission(context,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            refresh++; showTaskDialog=false
+        },{showTaskDialog=false})
         if(showNoteDialog) NoteDialog(editingNote,{title,body,color,pinned -> db.saveNote(editingNote?.id,title,body,color,pinned); refresh++; showNoteDialog=false },{showNoteDialog=false})
         if(showAdd) HabitDialog(editing,{name,category,days,reminderTime ->
             val id=db.save(editing?.id,name,category,days,reminderTime)
