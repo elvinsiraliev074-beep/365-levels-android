@@ -42,11 +42,11 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val Bg = Color(0xFF050914)
-private val Panel = Color(0xFF101A2D)
-private val Blue = Color(0xFF477BDB)
-private val Green = Color(0xFF64D5C2)
-private val Muted = Color(0xFF91A0B4)
+private val Bg = Color(0xFF000000)
+private val Panel = Color(0xFF191919)
+private val Blue = Color(0xFF168BFF)
+private val Green = Color(0xFF00D45A)
+private val Muted = Color(0xFF929292)
 
 class MainActivity : ComponentActivity() {
     private lateinit var db: LevelDatabase
@@ -69,7 +69,7 @@ class MainActivity : ComponentActivity() {
 private fun LevelsApp(db: LevelDatabase) {
     val context = LocalContext.current
     var refresh by remember { mutableIntStateOf(0) }
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by remember { mutableIntStateOf(3) }
     var backupMessage by remember { mutableStateOf("") }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
@@ -108,19 +108,66 @@ private fun LevelsApp(db: LevelDatabase) {
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Blue, secondary = Green, background = Bg, surface = Panel)) {
         Scaffold(containerColor = Bg, bottomBar = {
-            NavigationBar(containerColor = Panel) {
-                listOf("Сегодня","Задачи","Заметки","Привычки","Календарь","Прогресс","Ещё","Дневник").forEachIndexed { i, label ->
-                    NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = {
-                        when(i) { 0 -> Icon(Icons.Default.Check,null); 1 -> Icon(Icons.Default.Edit,null); 2 -> Icon(Icons.Default.Archive,null); 3 -> Icon(Icons.Default.Edit,null); 4 -> Icon(Icons.Default.CalendarMonth,null); 5 -> Icon(Icons.Default.BarChart,null); 6 -> Icon(Icons.Default.AccountBalanceWallet,null); else -> Icon(Icons.Default.Edit,null) }
-                    }, label = { Text(label) })
-                }
+            NavigationBar(
+                containerColor = Color(0xFF171717),
+                contentColor = Color.White,
+                tonalElevation = 0.dp
+            ) {
+                NavigationBarItem(
+                    selected = tab == 3,
+                    onClick = { tab = 3 },
+                    icon = { Icon(Icons.Default.Check, "Привычки") },
+                    label = { Text("Привычки") },
+                    colors = NavigationBarItemDefaults.colors(selectedIconColor = Green, selectedTextColor = Green, indicatorColor = Color(0xFF26352B), unselectedIconColor = Muted, unselectedTextColor = Muted)
+                )
+                NavigationBarItem(
+                    selected = tab == 5,
+                    onClick = { tab = 5 },
+                    icon = { Icon(Icons.Default.BarChart, "Аналитика") },
+                    label = { Text("Аналитика") },
+                    colors = NavigationBarItemDefaults.colors(selectedIconColor = Green, selectedTextColor = Green, indicatorColor = Color(0xFF26352B), unselectedIconColor = Muted, unselectedTextColor = Muted)
+                )
+                NavigationBarItem(
+                    selected = tab !in listOf(3, 5),
+                    onClick = { tab = 6 },
+                    icon = { Icon(Icons.Default.AccountBalanceWallet, "Ещё") },
+                    label = { Text("Ещё") },
+                    colors = NavigationBarItemDefaults.colors(selectedIconColor = Green, selectedTextColor = Green, indicatorColor = Color(0xFF26352B), unselectedIconColor = Muted, unselectedTextColor = Muted)
+                )
             }
         }, floatingActionButton = {
             if (tab in 1..3 || tab == 7) FloatingActionButton(onClick = { when(tab) { 1 -> { editingTask=null; showTaskDialog=true }; 2 -> { editingNote=null; showNoteDialog=true }; 7 -> { editingJournal=null; showJournalDialog=true }; else -> { editing=null; showAdd=true } } }, containerColor = Blue) { Icon(Icons.Default.Add,"Добавить") }
         }) { pad ->
             Column(Modifier.fillMaxSize().padding(pad).padding(horizontal=16.dp)) {
                 Row(Modifier.fillMaxWidth().padding(top=18.dp,bottom=14.dp), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
-                    Column { Text("365 LEVELS", style=MaterialTheme.typography.titleLarge, fontWeight=FontWeight.Bold); Text("Твоя система прогресса", color=Muted, style=MaterialTheme.typography.labelMedium) }
+                    Column {
+                        Text(
+                            when (tab) {
+                                3 -> "Привычки"
+                                5 -> "Аналитика"
+                                6 -> "Ещё"
+                                8 -> "Проекты и финансы"
+                                0 -> "Сегодня"
+                                1 -> "Задачи"
+                                2 -> "Заметки"
+                                4 -> "Календарь"
+                                7 -> "Дневник"
+                                else -> "365 LEVELS"
+                            },
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            when (tab) {
+                                3 -> today.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale("ru"))).replaceFirstChar { it.uppercase() }
+                                5 -> "Твои результаты и регулярность"
+                                6 -> "Все инструменты в одном месте"
+                                else -> "Твоя система прогресса"
+                            },
+                            color = Muted,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
                     Text("LVL $level", color=Green, fontWeight=FontWeight.Bold)
                 }
                 when(tab) {
@@ -313,7 +360,8 @@ private fun LevelsApp(db: LevelDatabase) {
                         if(backupMessage.isNotBlank()) Text(backupMessage,color=Muted,style=MaterialTheme.typography.labelSmall)
                         Text("Импорт объединяет данные и не перезаписывает существующие отметки.",color=Muted,style=MaterialTheme.typography.labelSmall)
                     }
-                    6 -> WorkspaceScreen(db, refresh) { refresh++ }
+                    6 -> MoreMenu(onOpen = { page -> tab = page })
+                    8 -> WorkspaceScreen(db, refresh) { refresh++ }
                     7 -> JournalScreen(notes.filter { it.folder == "Дневник" }, { entry -> editingJournal=entry; showJournalDialog=true }, { entry -> db.deleteNote(entry.id); refresh++ })
                 }
             }
@@ -587,3 +635,49 @@ private fun achievementLabels(entries: List<Entry>, habits: List<Habit>): List<S
     }
 }
 private fun achievementCount(entries: List<Entry>, habits: List<Habit>) = achievementLabels(entries,habits).size
+
+@Composable
+private fun MoreMenu(onOpen: (Int) -> Unit) {
+    val items = listOf(
+        Triple("Сегодня", "Сводка дня и быстрые отметки", Icons.Default.Check),
+        Triple("Задачи", "Список дел, сроки и напоминания", Icons.Default.Edit),
+        Triple("Заметки", "Идеи, списки и папки", Icons.Default.Archive),
+        Triple("Календарь", "История выполнения по датам", Icons.Default.CalendarMonth),
+        Triple("Проекты и финансы", "Проекты, расходы, бюджеты и накопления", Icons.Default.AccountBalanceWallet),
+        Triple("Дневник", "Записи и личная история", Icons.Default.Edit)
+    )
+    val pages = listOf(0, 1, 2, 4, 8, 7)
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        items(items.size) { index ->
+            val item = items[index]
+            Card(
+                onClick = { onOpen(pages[index]) },
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF191919)),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 17.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier.size(44.dp).background(Color(0xFF252525), RoundedCornerShape(14.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(item.third, null, tint = Green)
+                    }
+                    Spacer(Modifier.width(13.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(item.first, fontWeight = FontWeight.SemiBold)
+                        Text(item.second, color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text("›", color = Muted, style = MaterialTheme.typography.headlineSmall)
+                }
+            }
+        }
+    }
+}
