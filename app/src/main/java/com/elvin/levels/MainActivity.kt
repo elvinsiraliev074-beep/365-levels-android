@@ -402,16 +402,16 @@ private fun LevelsApp(db: LevelDatabase) {
             TextButton(onClick=onToggleView){Text(if(showArchived) "Активные" else "Архив")}
         }
         if(!showArchived) {
-            Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF171B2A)),shape=RoundedCornerShape(20.dp),modifier=Modifier.fillMaxWidth()) {
+            Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF191919)),shape=RoundedCornerShape(20.dp),modifier=Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(15.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
                     Row(verticalAlignment=Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("ТВОЙ ПРОГРЕСС СЕГОДНЯ",color=Muted,style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)
                             Text(doneToday.toString()+" из "+plannedToday+" привычек",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
                         }
-                        Text(percent.toString()+"%",color=Color(0xFF9B8CFF),style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
+                        Text(percent.toString()+"%",color=Green,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
                     }
-                    LinearProgressIndicator(progress={if(plannedToday==0) 0f else doneToday.toFloat()/plannedToday},modifier=Modifier.fillMaxWidth().height(8.dp),color=Color(0xFF9B8CFF),trackColor=Color(0xFF303044))
+                    LinearProgressIndicator(progress={if(plannedToday==0) 0f else doneToday.toFloat()/plannedToday},modifier=Modifier.fillMaxWidth().height(8.dp),color=Color(0xFF9B8CFF),trackColor=Color(0xFF353535))
                     Text(if(plannedToday==0) "Добавь привычки и выбери дни выполнения" else if(doneToday==plannedToday) "План на сегодня выполнен." else "Каждая отметка приближает тебя к серии 🔥",color=Muted,style=MaterialTheme.typography.bodySmall)
                 }
             }
@@ -440,6 +440,14 @@ private fun LevelsApp(db: LevelDatabase) {
 }
 
 @Composable private fun HabitProgressCard(h:Habit,entries:List<Entry>,today:LocalDate,doneToday:Boolean,onEdit:()->Unit,onArchive:()->Unit,onToggle:()->Unit) {
+    val accent = when (h.category.lowercase(Locale.ROOT)) {
+        "спорт" -> Color(0xFF168BFF)
+        "учёба" -> Color(0xFF9B70FF)
+        "работа" -> Color(0xFFFF9A3D)
+        "финансы" -> Color(0xFF00BFA6)
+        "здоровье" -> Color(0xFF00D45A)
+        else -> Color(0xFFFF4FA3)
+    }
     val currentStreak=streak(h,entries,today)
     val best=bestHabitStreak(h,entries)
     val monday=today.minusDays((today.dayOfWeek.value-1).toLong()).minusWeeks(25)
@@ -448,22 +456,22 @@ private fun LevelsApp(db: LevelDatabase) {
     val completed=planned.count{d->entries.any{it.habitId==h.id&&it.date==d.toString()&&it.done}}
     val percent=if(planned.isEmpty()) 0 else completed*100/planned.size
     val emoji=when(h.category.lowercase(Locale.ROOT)) {"здоровье"->"💗";"спорт"->"💪";"учёба"->"📚";"работа"->"💼";"финансы"->"💰";else->"✦"}
-    Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF171827)),shape=RoundedCornerShape(22.dp),modifier=Modifier.fillMaxWidth()) {
+    Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF191919)),shape=RoundedCornerShape(22.dp),modifier=Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(11.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically) {
-                Box(Modifier.size(46.dp).background(Color(0xFF292342),RoundedCornerShape(15.dp)),contentAlignment=Alignment.Center){Text(emoji,style=MaterialTheme.typography.titleLarge)}
+                Box(Modifier.size(46.dp).background(accent.copy(alpha=0.16f),RoundedCornerShape(15.dp)),contentAlignment=Alignment.Center){Text(emoji,style=MaterialTheme.typography.titleLarge)}
                 Spacer(Modifier.width(11.dp))
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
                     Text(h.name,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
                     Text(h.category+" · "+h.days.sorted().joinToString(" · "){dayLabel(it)},color=Muted,style=MaterialTheme.typography.labelSmall,maxLines=1)
                 }
-                FilledTonalButton(onClick=onToggle,colors=ButtonDefaults.filledTonalButtonColors(containerColor=if(doneToday) Color(0xFF174C42) else Color(0xFF30294A),contentColor=if(doneToday) Color(0xFF73E0BD) else Color(0xFFB7A8FF)),contentPadding=PaddingValues(horizontal=12.dp,vertical=8.dp)) {
+                FilledTonalButton(onClick=onToggle,colors=ButtonDefaults.filledTonalButtonColors(containerColor=if(doneToday) Color(0xFF174C42) else Color(0xFF30294A),contentColor=if(doneToday) Color(0xFF73E0BD) else Color(0xFF8CFFB0)),contentPadding=PaddingValues(horizontal=12.dp,vertical=8.dp)) {
                     Text(if(doneToday) "✓" else "+",fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
                 }
             }
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                Column(Modifier.weight(1f).background(Color(0xFF222033),RoundedCornerShape(13.dp)).padding(9.dp)) {
-                    Text(if(currentStreak>=3) "🔥 "+currentStreak else currentStreak.toString(),color=if(currentStreak>=3) Color(0xFFFFB36B) else Color.White,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleLarge)
+                Column(Modifier.weight(1f).background(Color(0xFF252525),RoundedCornerShape(13.dp)).padding(9.dp)) {
+                    Text(if(currentStreak>=3) "🔥 "+currentStreak else currentStreak.toString(),color=if(currentStreak>=3) Color(0xFFFFB36B) else accent,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleLarge)
                     Text("СЕРИЯ",color=Muted,style=MaterialTheme.typography.labelSmall)
                 }
                 Column(Modifier.weight(1f).background(Color(0xFF222033),RoundedCornerShape(13.dp)).padding(9.dp)) {
@@ -471,7 +479,7 @@ private fun LevelsApp(db: LevelDatabase) {
                     Text("РЕКОРД",color=Muted,style=MaterialTheme.typography.labelSmall)
                 }
                 Column(Modifier.weight(1f).background(Color(0xFF222033),RoundedCornerShape(13.dp)).padding(9.dp)) {
-                    Text(percent.toString()+"%",color=Color(0xFF73D9B6),fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleLarge)
+                    Text(percent.toString()+"%",color=accent,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleLarge)
                     Text("УСПЕХ",color=Muted,style=MaterialTheme.typography.labelSmall)
                 }
             }
@@ -488,10 +496,10 @@ private fun LevelsApp(db: LevelDatabase) {
                                 val entry=entries.firstOrNull{it.habitId==h.id&&it.date==d.toString()}
                                 val color=when {
                                     d.dayOfWeek.value !in h.days || d.isAfter(today) -> Color(0xFF292A38)
-                                    entry?.done==true -> Color(0xFF57C99F)
+                                    entry?.done==true -> accent
                                     entry?.skipped==true -> Color(0xFF64748B)
-                                    d==today -> Color(0xFF9B8CFF)
-                                    else -> Color(0xFF633F4D)
+                                    d==today -> accent.copy(alpha=0.55f)
+                                    else -> Color(0xFF4A3030)
                                 }
                                 Box(Modifier.fillMaxWidth().aspectRatio(1f).background(color,RoundedCornerShape(2.dp)))
                             }
@@ -551,7 +559,7 @@ private fun bestHabitStreak(habit:Habit,entries:List<Entry>):Int {
                     IconButton(onClick=close){Text("✕",color=Muted,style=MaterialTheme.typography.titleLarge)}
                 }
                 Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Text("НАЗВАНИЕ",color=Color(0xFFAA9BFF),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)
+                    Text("НАЗВАНИЕ",color=Green,style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)
                     OutlinedTextField(value=name,onValueChange={name=it},placeholder={Text("Например, читать 20 минут")},singleLine=true,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(15.dp))
                 }
                 Column(verticalArrangement=Arrangement.spacedBy(9.dp)) {
@@ -561,7 +569,7 @@ private fun bestHabitStreak(habit:Habit,entries:List<Entry>):Int {
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
                                 group.forEach { item ->
                                     val chosen=category==item
-                                    Surface(onClick={category=item},modifier=Modifier.weight(1f),shape=RoundedCornerShape(12.dp),color=if(chosen) Color(0xFF493B7A) else Color(0xFF222638),border=if(chosen) androidx.compose.foundation.BorderStroke(1.dp,Color(0xFFAA9BFF)) else null) {
+                                    Surface(onClick={category=item},modifier=Modifier.weight(1f),shape=RoundedCornerShape(12.dp),color=if(chosen) Color(0xFF174B2C) else Color(0xFF252525),border=if(chosen) androidx.compose.foundation.BorderStroke(1.dp,Color(0xFFAA9BFF)) else null) {
                                         Box(Modifier.padding(vertical=11.dp),contentAlignment=Alignment.Center){Text(item,color=if(chosen) Color.White else Muted,style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.SemiBold)}
                                     }
                                 }
@@ -576,7 +584,7 @@ private fun bestHabitStreak(habit:Habit,entries:List<Entry>):Int {
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
                         (1..7).forEach { day ->
                             val chosen=day in selected
-                            Surface(onClick={if(chosen) selected.remove(day) else selected.add(day)},modifier=Modifier.weight(1f).height(48.dp),shape=RoundedCornerShape(12.dp),color=if(chosen) Color(0xFF6D5AC5) else Color(0xFF252A3D),border=if(chosen) androidx.compose.foundation.BorderStroke(1.dp,Color(0xFFB7A8FF)) else null) {
+                            Surface(onClick={if(chosen) selected.remove(day) else selected.add(day)},modifier=Modifier.weight(1f).height(48.dp),shape=RoundedCornerShape(12.dp),color=if(chosen) Green else Color(0xFF252525),border=if(chosen) androidx.compose.foundation.BorderStroke(1.dp,Color(0xFFB7A8FF)) else null) {
                                 Box(contentAlignment=Alignment.Center){Text(dayLabel(day),color=if(chosen) Color.White else Muted,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelMedium)}
                             }
                         }
@@ -592,7 +600,7 @@ private fun bestHabitStreak(habit:Habit,entries:List<Entry>):Int {
                 }
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(onClick=close,modifier=Modifier.weight(1f),shape=RoundedCornerShape(14.dp)){Text("Отмена")}
-                    Button(onClick={save(name.trim(),category,selected.toSet(),reminderTime.takeIf{it.isNotBlank()})},enabled=name.isNotBlank()&&selected.isNotEmpty()&&validTime,modifier=Modifier.weight(1f),shape=RoundedCornerShape(14.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF7867D8))) {Text("Сохранить",fontWeight=FontWeight.Bold)}
+                    Button(onClick={save(name.trim(),category,selected.toSet(),reminderTime.takeIf{it.isNotBlank()})},enabled=name.isNotBlank()&&selected.isNotEmpty()&&validTime,modifier=Modifier.weight(1f),shape=RoundedCornerShape(14.dp),colors=ButtonDefaults.buttonColors(containerColor=Green)) {Text("Сохранить",fontWeight=FontWeight.Bold)}
                 }
             }
         }
