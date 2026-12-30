@@ -152,8 +152,10 @@ private fun LevelsApp(db: LevelDatabase) {
                         if (scheduledToday.isEmpty()) EmptyText("На сегодня привычек нет. Добавь привычку и выбери дни.")
                         LazyColumn(Modifier.weight(1f), contentPadding=PaddingValues(vertical=8.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                             items(scheduledToday, key={it.id}) { h ->
-                                val checked = entries.any { it.habitId==h.id && it.date==today.toString() && it.done }
-                                HabitRow(h,checked,{ db.mark(h.id,today,!checked); ProgressWidgetProvider.refresh(context); refresh++ }, { editing=h; showAdd=true })
+                                val todayEntry = entries.firstOrNull { it.habitId==h.id && it.date==today.toString() }
+                                val checked = todayEntry?.done == true
+                                val skipped = todayEntry?.skipped == true
+                                HabitRow(h,checked,skipped,{ db.mark(h.id,today,!checked); ProgressWidgetProvider.refresh(context); refresh++ }, { db.skip(h.id,today,!skipped); refresh++ }, { editing=h; showAdd=true })
                             }
                         }
                     }
@@ -209,7 +211,7 @@ private fun LevelsApp(db: LevelDatabase) {
                         Text("Выбрано: ${selectedDate.format(DateTimeFormatter.ofPattern("d MMMM yyyy",Locale("ru")))}",fontWeight=FontWeight.SemiBold)
                         val planned=active.filter{selectedDate.dayOfWeek.value in it.days}
                         if(planned.isEmpty()) EmptyText("На эту дату ничего не запланировано.")
-                        else planned.forEach { h -> val ok=entries.any{it.habitId==h.id&&it.date==selectedDate.toString()&&it.done}; Row(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically){Text(h.name,Modifier.weight(1f));Text(if(ok) "Выполнено" else if(selectedDate.isAfter(today)) "Ожидает" else "Пропущено",color=if(ok) Green else Muted)} }
+                        else planned.forEach { h -> val entry=entries.firstOrNull{it.habitId==h.id&&it.date==selectedDate.toString()}; val ok=entry?.done==true; val skipped=entry?.skipped==true; Row(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically){Text(h.name,Modifier.weight(1f));Text(if(ok) "Выполнено" else if(skipped) "Выходной" else if(selectedDate.isAfter(today)) "Ожидает" else "Не отмечено",color=if(ok) Green else Muted)} }
                     }
                     5 -> {
                         CardBlock {
@@ -264,11 +266,15 @@ private fun LevelsApp(db: LevelDatabase) {
     Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(18.dp),modifier=Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp),content=content) }
 }
 @Composable private fun EmptyText(s:String) { Text(s,color=Muted,modifier=Modifier.padding(vertical=18.dp)) }
-@Composable private fun HabitRow(h:Habit,checked:Boolean,onToggle:()->Unit,onEdit:()->Unit) {
+@Composable private fun HabitRow(h:Habit,checked:Boolean,skipped:Boolean,onToggle:()->Unit,onSkip:()->Unit,onEdit:()->Unit) {
     Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically) {
+        Row(Modifier.padding(10.dp),verticalAlignment=Alignment.CenterVertically) {
             Checkbox(checked=checked,onCheckedChange={onToggle()},colors=CheckboxDefaults.colors(checkedColor=Green))
-            Column(Modifier.weight(1f)) { Text(h.name,fontWeight=FontWeight.SemiBold); Text(h.category,color=Muted,style=MaterialTheme.typography.labelSmall) }
+            Column(Modifier.weight(1f)) {
+                Text(h.name,fontWeight=FontWeight.SemiBold)
+                Text(if(skipped) "Сегодня выходной" else h.category,color=if(skipped) Green else Muted,style=MaterialTheme.typography.labelSmall)
+            }
+            TextButton(onClick=onSkip) { Text(if(skipped) "Вернуть" else "Выходной") }
             IconButton(onClick=onEdit){Icon(Icons.Default.Edit,"Изменить",tint=Muted)}
         }
     }
