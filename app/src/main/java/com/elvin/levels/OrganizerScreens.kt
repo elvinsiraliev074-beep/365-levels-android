@@ -31,6 +31,8 @@ fun TaskScreen(
     onDelete: (TaskItem) -> Unit
 ) {
     var filter by remember { mutableIntStateOf(0) }
+    var query by remember { mutableStateOf("") }
+    var priorityOnly by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Text("Задачи", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(8.dp))
@@ -39,12 +41,29 @@ fun TaskScreen(
                 SegmentedButton(selected = filter == index, onClick = { filter = index }, shape = SegmentedButtonDefaults.itemShape(index, 3)) { Text(label) }
             }
         }
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            placeholder = { Text("Поиск задач") },
+            leadingIcon = { Icon(Icons.Default.Search, null) }
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FilterChip(selected = priorityOnly, onClick = { priorityOnly = !priorityOnly }, label = { Text("Только высокий приоритет") })
+            Spacer(Modifier.width(8.dp))
+            Text("${tasks.count { !it.done }} активных", color = organizerMuted, style = MaterialTheme.typography.labelSmall)
+        }
         val today = LocalDate.now().toString()
-        val shown = when (filter) {
+        val base = when (filter) {
             0 -> tasks.filter { it.dueDate <= today && !it.done }
             2 -> tasks.filter { it.done }
             else -> tasks
         }
+        val shown = base.filter {
+            (!priorityOnly || it.priority == 2) &&
+            (query.isBlank() || it.title.contains(query, true) || it.details.contains(query, true))
+        }.sortedWith(compareBy<TaskItem> { it.done }.thenBy { if (it.dueDate < today && !it.done) 0 else 1 }.thenByDescending { it.priority }.thenBy { it.dueDate }.thenBy { it.dueTime ?: "23:59" })
         if (shown.isEmpty()) Text(if (filter == 0) "На сегодня нет незавершённых задач." else "Задач пока нет. Нажми +, чтобы добавить первую.", color = organizerMuted, modifier = Modifier.padding(vertical = 18.dp))
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
             items(shown, key = { it.id }) { task ->
@@ -53,7 +72,12 @@ fun TaskScreen(
                         Checkbox(checked = task.done, onCheckedChange = { onToggle(task) })
                         Column(Modifier.weight(1f).clickable { onEdit(task) }, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(task.title, color = if (task.done) organizerMuted else Color.White)
-                            Text(task.dueDate + (task.dueTime?.let { " · " + it } ?: "") + if (task.repeatDaily) " · ежедневно" else "", color = organizerMuted, style = MaterialTheme.typography.labelSmall)
+                            Text(
+                                (if (!task.done && task.dueDate < LocalDate.now().toString()) "Просрочено · " else "") +
+                                    task.dueDate + (task.dueTime?.let { " · " + it } ?: "") + if (task.repeatDaily) " · ежедневно" else "",
+                                color = if (!task.done && task.dueDate < LocalDate.now().toString()) Color(0xFFFF9A8B) else organizerMuted,
+                                style = MaterialTheme.typography.labelSmall
+                            )
                             Text(when(task.priority) { 2 -> "Высокий приоритет"; 0 -> "Низкий приоритет"; else -> "Обычный приоритет" }, color = if(task.priority == 2) Color(0xFFFF9A8B) else organizerMuted, style = MaterialTheme.typography.labelSmall)
                             if (task.details.isNotBlank()) Text(task.details, maxLines = 2, color = organizerMuted, style = MaterialTheme.typography.bodySmall)
                         }
