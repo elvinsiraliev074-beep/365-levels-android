@@ -1,6 +1,10 @@
 package com.elvin.levels
 
-import android.Manifest\nimport android.content.Intent\nimport android.content.pm.PackageManager\nimport android.os.Build\nimport androidx.core.content.ContextCompat
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -54,7 +58,14 @@ private fun LevelsApp(db: LevelDatabase) {
     val context = LocalContext.current
     var refresh by remember { mutableIntStateOf(0) }
     var tab by remember { mutableIntStateOf(0) }
-    var backupMessage by remember { mutableStateOf("") }\n    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->\n        if (uri != null) {\n            val result = runCatching { context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(db.backup()) } ?: error("Не удалось сохранить файл") }\n            backupMessage = if (result.isSuccess) "Резервная копия сохранена" else "Не удалось сохранить резервную копию"\n        }\n    }\n    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    var backupMessage by remember { mutableStateOf("") }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            val result = runCatching { context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(db.backup()) } ?: error("Не удалось сохранить файл") }
+            backupMessage = if (result.isSuccess) "Резервная копия сохранена" else "Не удалось сохранить резервную копию"
+        }
+    }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val result = runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: error("Не удалось открыть файл") }.onSuccess { db.restore(it); ReminderScheduler.scheduleAll(context, db); refresh++; backupMessage = "Резервная копия импортирована" }.onFailure { backupMessage = "Ошибка импорта: проверь JSON-файл" }
@@ -182,7 +193,8 @@ private fun LevelsApp(db: LevelDatabase) {
                             Text("Выполнено за 7 дней: $weekDone")
                             Text("Выполнено за месяц: $monthDone")
                             Text("Лучшая текущая серия: ${active.maxOfOrNull { streak(it, entries, today) } ?: 0} дней")
-                            Text("Достижения: ${achievementCount(entries, active)} / 5",color=Green)\n                            achievementLabels(entries, active).forEach { Text("✓ $it",color=Muted,style=MaterialTheme.typography.labelSmall) }
+                            Text("Достижения: ${achievementCount(entries, active)} / 5",color=Green)
+                            achievementLabels(entries, active).forEach { Text("✓ $it",color=Muted,style=MaterialTheme.typography.labelSmall) }
                         }
                         Spacer(Modifier.height(12.dp))
                         Button(onClick={
@@ -196,7 +208,12 @@ private fun LevelsApp(db: LevelDatabase) {
                 }
             }
         }
-        if(showAdd) HabitDialog(editing,{name,category,days,reminderTime ->\n            val id=db.save(editing?.id,name,category,days,reminderTime)\n            db.habits(true).firstOrNull{it.id==id}?.let{ReminderScheduler.scheduleNext(context,it)}\n            if(reminderTime!=null && Build.VERSION.SDK_INT>=33 && ContextCompat.checkSelfPermission(context,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)\n            refresh++;showAdd=false\n        },{showAdd=false})
+        if(showAdd) HabitDialog(editing,{name,category,days,reminderTime ->
+            val id=db.save(editing?.id,name,category,days,reminderTime)
+            db.habits(true).firstOrNull{it.id==id}?.let{ReminderScheduler.scheduleNext(context,it)}
+            if(reminderTime!=null && Build.VERSION.SDK_INT>=33 && ContextCompat.checkSelfPermission(context,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            refresh++;showAdd=false
+        },{showAdd=false})
     }
 }
 
@@ -215,12 +232,14 @@ private fun LevelsApp(db: LevelDatabase) {
 }
 @Composable private fun HabitDialog(initial:Habit?,save:(String,String,Set<Int>,String?)->Unit,close:()->Unit) {
     var name by remember(initial?.id){mutableStateOf(initial?.name.orEmpty())}
-    var category by remember(initial?.id){mutableStateOf(initial?.category ?: "Личное")}\n    var reminderTime by remember(initial?.id){mutableStateOf(initial?.reminderTime ?: "")}
+    var category by remember(initial?.id){mutableStateOf(initial?.category ?: "Личное")}
+    var reminderTime by remember(initial?.id){mutableStateOf(initial?.reminderTime ?: "")}
     val selected= remember(initial?.id){ mutableStateListOf<Int>().apply { addAll(initial?.days ?: setOf(1,2,3,4,5,6,7)) } }
     AlertDialog(onDismissRequest=close,title={Text(if(initial==null) "Новая привычка" else "Изменить привычку")},text={
         Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(name,{name=it},label={Text("Название")},singleLine=true)
-            OutlinedTextField(category,{category=it},label={Text("Категория")},singleLine=true)\n            OutlinedTextField(reminderTime,{reminderTime=it},label={Text("Напоминание (ЧЧ:ММ)")},placeholder={Text("Например, 19:30")},singleLine=true,supportingText={Text("Оставь пустым, если напоминание не нужно")})
+            OutlinedTextField(category,{category=it},label={Text("Категория")},singleLine=true)
+            OutlinedTextField(reminderTime,{reminderTime=it},label={Text("Напоминание (ЧЧ:ММ)")},placeholder={Text("Например, 19:30")},singleLine=true,supportingText={Text("Оставь пустым, если напоминание не нужно")})
             Text("Дни недели",fontWeight=FontWeight.SemiBold)
             Row(horizontalArrangement=Arrangement.spacedBy(2.dp)) { (1..7).forEach { d -> FilterChip(selected=d in selected,onClick={if(d in selected) selected.remove(d) else selected.add(d)},label={Text(dayLabel(d))}) } }
         }
@@ -240,7 +259,14 @@ private fun streak(habit: Habit, entries: List<Entry>, today: LocalDate): Int {
     }
     return count
 }
-private fun achievementCount(entries: List<Entry>, habits: List<Habit>): Int {
+private fun achievementLabels(entries: List<Entry>, habits: List<Habit>): List<String> {
     val completed=entries.count { it.done }
-    return listOf(completed>=1,completed>=10,completed>=50,completed>=100,habits.isNotEmpty() && habits.all { h -> entries.any { it.habitId==h.id && it.done } }).count { it }
+    return buildList {
+        if(completed>=1) add("Первый шаг")
+        if(completed>=10) add("10 выполнений")
+        if(completed>=50) add("50 выполнений")
+        if(completed>=100) add("100 выполнений")
+        if(habits.isNotEmpty() && habits.all { h -> entries.any { it.habitId==h.id && it.done } }) add("Каждая привычка начата")
+    }
 }
+private fun achievementCount(entries: List<Entry>, habits: List<Habit>) = achievementLabels(entries,habits).size
