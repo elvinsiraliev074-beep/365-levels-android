@@ -31,6 +31,7 @@ private val WorkspaceRed = Color(0xFFFF9A8B)
 fun WorkspaceScreen(db: LevelDatabase, refreshKey: Int, onChanged: () -> Unit) {
     var section by remember { mutableIntStateOf(0) }
     var showProject by remember { mutableStateOf(false) }
+    var editingProject by remember { mutableStateOf<ProjectItem?>(null) }
     var showFinance by remember { mutableStateOf(false) }
     var editingFinance by remember { mutableStateOf<FinanceItem?>(null) }
     var showBudget by remember { mutableStateOf(false) }
@@ -102,6 +103,7 @@ fun WorkspaceScreen(db: LevelDatabase, refreshKey: Int, onChanged: () -> Unit) {
                                                     modifier = Modifier.weight(1f),
                                                     style = MaterialTheme.typography.titleMedium
                                                 )
+                                                IconButton(onClick = { editingProject = p; showProject = true }) { Icon(Icons.Default.Edit, "Изменить проект") }
                                                 IconButton(onClick = { db.deleteProject(p.id); onChanged() }) {
                                                     Icon(Icons.Default.Delete, "Удалить проект")
                                                 }
@@ -252,11 +254,20 @@ fun WorkspaceScreen(db: LevelDatabase, refreshKey: Int, onChanged: () -> Unit) {
         }
     }
     if (showProject) {
-        var name by remember { mutableStateOf("") }; var description by remember { mutableStateOf("") }
-        AlertDialog(onDismissRequest = { showProject = false }, title = { Text("Новый проект") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val initial = editingProject
+        var name by remember(initial?.id) { mutableStateOf(initial?.name.orEmpty()) }
+        var description by remember(initial?.id) { mutableStateOf(initial?.description.orEmpty()) }
+        var status by remember(initial?.id) { mutableIntStateOf(initial?.status ?: 0) }
+        AlertDialog(onDismissRequest = { showProject = false; editingProject = null }, title = { Text(if(initial==null) "Новый проект" else "Изменить проект") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(name, { name = it }, label = { Text("Название") }, singleLine = true)
             OutlinedTextField(description, { description = it }, label = { Text("Описание") }, minLines = 2)
-        } }, confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { db.saveProject(null, name, description, 0); showProject = false; onChanged() }) { Text("Создать") } }, dismissButton = { TextButton(onClick = { showProject = false }) { Text("Отмена") } })
+            Text("Этап проекта", color = WorkspaceMuted)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                listOf("План","В работе","Готово").forEachIndexed { index, label ->
+                    SegmentedButton(selected = status==index, onClick={status=index}, shape=SegmentedButtonDefaults.itemShape(index,3)) { Text(label, style=MaterialTheme.typography.labelSmall) }
+                }
+            }
+        } }, confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { db.saveProject(initial?.id, name, description, status); showProject = false; editingProject = null; onChanged() }) { Text("Сохранить") } }, dismissButton = { TextButton(onClick = { showProject = false; editingProject = null }) { Text("Отмена") } })
     }
     if (showFinance) {
         val initial = editingFinance
