@@ -41,12 +41,12 @@ fun TaskScreen(
         }
         val today = LocalDate.now().toString()
         val shown = when (filter) {
-            0 -> tasks.filter { it.dueDate == today && !it.done }
+            0 -> tasks.filter { it.dueDate <= today && !it.done }
             2 -> tasks.filter { it.done }
             else -> tasks
         }
-        if (shown.isEmpty()) Text("Задач пока нет. Нажми +, чтобы добавить первую.", color = organizerMuted, modifier = Modifier.padding(vertical = 18.dp))
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+        if (shown.isEmpty()) Text(if (filter == 0) "На сегодня нет незавершённых задач." else "Задач пока нет. Нажми +, чтобы добавить первую.", color = organizerMuted, modifier = Modifier.padding(vertical = 18.dp))
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
             items(shown, key = { it.id }) { task ->
                 Card(colors = CardDefaults.cardColors(containerColor = organizerPanel), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -54,7 +54,7 @@ fun TaskScreen(
                         Column(Modifier.weight(1f).clickable { onEdit(task) }, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(task.title, color = if (task.done) organizerMuted else Color.White)
                             Text(task.dueDate + (task.dueTime?.let { " · " + it } ?: "") + if (task.repeatDaily) " · ежедневно" else "", color = organizerMuted, style = MaterialTheme.typography.labelSmall)
-                            if (task.details.isNotBlank()) Text(task.details, maxLines = 2, color = organizerMuted, style = MaterialTheme.typography.bodySmall)
+                            Text(when(task.priority) { 2 -> "Высокий приоритет"; 0 -> "Низкий приоритет"; else -> "Обычный приоритет" }, color = if(task.priority == 2) Color(0xFFFF9A8B) else organizerMuted, style = MaterialTheme.typography.labelSmall)\n                            if (task.details.isNotBlank()) Text(task.details, maxLines = 2, color = organizerMuted, style = MaterialTheme.typography.bodySmall)
                         }
                         IconButton(onClick = { onEdit(task) }) { Icon(Icons.Default.Edit, "Изменить", tint = organizerMuted) }
                         IconButton(onClick = { onDelete(task) }) { Icon(Icons.Default.Delete, "Удалить", tint = organizerMuted) }
@@ -79,7 +79,7 @@ fun NoteScreen(
             placeholder = { Text("Поиск по заметкам") }, leadingIcon = { Icon(Icons.Default.Search, null) })
         val shown = notes.filter { query.isBlank() || it.title.contains(query, true) || it.body.contains(query, true) }
         if (shown.isEmpty()) Text("Заметок пока нет. Создай первую.", color = organizerMuted, modifier = Modifier.padding(vertical = 18.dp))
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
             items(shown, key = { it.id }) { note ->
                 Card(colors = CardDefaults.cardColors(containerColor = Color(organizerNoteColors[note.color.coerceIn(0, 7)])), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().clickable { onEdit(note) }) {
                     Column(Modifier.padding(12.dp)) {
