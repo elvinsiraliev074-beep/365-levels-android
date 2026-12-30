@@ -170,6 +170,10 @@ private fun LevelsApp(db: LevelDatabase) {
                         db.habits(true).firstOrNull{it.id==h.id}?.let{ReminderScheduler.scheduleNext(context,it)}
                         if(!h.archived) ReminderScheduler.cancel(context,h.id)
                         ProgressWidgetProvider.refresh(context); refresh++
+                    },{ h ->
+                        val wasDone=entries.any{it.habitId==h.id&&it.date==today.toString()&&it.done}
+                        db.mark(h.id,today,!wasDone)
+                        ProgressWidgetProvider.refresh(context); refresh++
                     })
                     4 -> {
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
@@ -331,68 +335,123 @@ private fun LevelsApp(db: LevelDatabase) {
 
 @Composable private fun HabitsScreen(
     habits:List<Habit>, entries:List<Entry>, showArchived:Boolean,
-    onToggleView:()->Unit, onEdit:(Habit)->Unit, onArchive:(Habit)->Unit
+    onToggleView:()->Unit, onEdit:(Habit)->Unit, onArchive:(Habit)->Unit, onToggle:(Habit)->Unit
 ) {
     val today=LocalDate.now()
     val active=habits.filter{!it.archived}
     val doneToday=active.count{h->entries.any{it.habitId==h.id&&it.date==today.toString()&&it.done}}
     val plannedToday=active.count{today.dayOfWeek.value in it.days}
+    val percent=if(plannedToday==0) 0 else doneToday*100/plannedToday
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
-            Column { Text(if(showArchived) "Архив привычек" else "Мои привычки",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold); Text("${doneToday} из ${plannedToday} выполнено сегодня",color=Muted,style=MaterialTheme.typography.bodySmall) }
+            Column {
+                Text(if(showArchived) "Архив" else "Привычки",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
+                Text(today.format(DateTimeFormatter.ofPattern("EEEE, d MMMM",Locale("ru"))).replaceFirstChar{it.uppercase()},color=Muted,style=MaterialTheme.typography.bodySmall)
+            }
             TextButton(onClick=onToggleView){Text(if(showArchived) "Активные" else "Архив")}
         }
-        if(!showArchived&&plannedToday>0) {
-            Spacer(Modifier.height(10.dp))
-            Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF17243A)),shape=RoundedCornerShape(18.dp),modifier=Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("Прогресс дня",fontWeight=FontWeight.SemiBold);Text("${doneToday*100/plannedToday}%",color=Green,fontWeight=FontWeight.Bold)}
-                    LinearProgressIndicator(progress={doneToday.toFloat()/plannedToday},modifier=Modifier.fillMaxWidth(),color=Green,trackColor=Color(0xFF26334A))
+        if(!showArchived) {
+            Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF171B2A)),shape=RoundedCornerShape(20.dp),modifier=Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(15.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("ТВОЙ ПРОГРЕСС СЕГОДНЯ",color=Muted,style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)
+                            Text(doneToday.toString()+" из "+plannedToday+" привычек",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                        }
+                        Text(percent.toString()+"%",color=Color(0xFF9B8CFF),style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
+                    }
+                    LinearProgressIndicator(progress={if(plannedToday==0) 0f else doneToday.toFloat()/plannedToday},modifier=Modifier.fillMaxWidth().height(8.dp),color=Color(0xFF9B8CFF),trackColor=Color(0xFF303044))
+                    Text(if(plannedToday==0) "Добавь привычки и выбери дни выполнения" else if(doneToday==plannedToday) "План на сегодня выполнен." else "Каждая отметка приближает тебя к серии 🔥",color=Muted,style=MaterialTheme.typography.bodySmall)
                 }
             }
         }
-        if(habits.isEmpty()) EmptyText(if(showArchived) "Архив пока пуст." else "Создай первую привычку — здесь появится её календарь прогресса.")
-        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(top=12.dp,bottom=88.dp)) {
-            items(habits,key={it.id}){h->HabitProgressCard(h,entries,today,{onEdit(h)},{onArchive(h)})}
+        Row(Modifier.fillMaxWidth().padding(top=13.dp,bottom=3.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+            Text(if(showArchived) "ПРОШЛЫЕ ПРИВЫЧКИ" else "ТВОИ ПРИВЫЧКИ",color=Muted,style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.Bold)
+            Text(habits.size.toString(),color=Muted,style=MaterialTheme.typography.labelSmall)
+        }
+        if(habits.isEmpty()) {
+            Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF171B2A)),shape=RoundedCornerShape(20.dp),modifier=Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(22.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Text("✦",color=Color(0xFF9B8CFF),style=MaterialTheme.typography.displaySmall)
+                    Text(if(showArchived) "Архив пока пуст" else "Начни с одной привычки",fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
+                    Text(if(showArchived) "Сюда попадут привычки из архива." else "Создай привычку. Здесь появится её календарь и история выполнения.",color=Muted,style=MaterialTheme.typography.bodySmall)
+                }
+            }
+        } else {
+            LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(top=8.dp,bottom=96.dp)) {
+                items(habits,key={it.id}){h->
+                    val checked=entries.any{it.habitId==h.id&&it.date==today.toString()&&it.done}
+                    HabitProgressCard(h,entries,today,checked,{onEdit(h)},{onArchive(h)},{onToggle(h)})
+                }
+            }
         }
     }
 }
 
-@Composable private fun HabitProgressCard(h:Habit,entries:List<Entry>,today:LocalDate,onEdit:()->Unit,onArchive:()->Unit) {
+@Composable private fun HabitProgressCard(h:Habit,entries:List<Entry>,today:LocalDate,doneToday:Boolean,onEdit:()->Unit,onArchive:()->Unit,onToggle:()->Unit) {
     val currentStreak=streak(h,entries,today)
     val best=bestHabitStreak(h,entries)
-    val planned=(0L..83L).map{today.minusDays(it)}.filter{it.dayOfWeek.value in h.days&&!it.isAfter(today)}
+    val monday=today.minusDays((today.dayOfWeek.value-1).toLong()).minusWeeks(25)
+    val period=(0 until 182).map{monday.plusWeeks((it/7).toLong()).plusDays((it%7).toLong())}
+    val planned=period.filter{it.dayOfWeek.value in h.days&&!it.isAfter(today)}
     val completed=planned.count{d->entries.any{it.habitId==h.id&&it.date==d.toString()&&it.done}}
     val percent=if(planned.isEmpty()) 0 else completed*100/planned.size
-    val accent=Color(0xFF9B8CFF)
-    Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF151827)),shape=RoundedCornerShape(22.dp),modifier=Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(15.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+    val emoji=when(h.category.lowercase(Locale.ROOT)) {"здоровье"->"💗";"спорт"->"💪";"учёба"->"📚";"работа"->"💼";"финансы"->"💰";else->"✦"}
+    Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF171827)),shape=RoundedCornerShape(22.dp),modifier=Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(11.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically) {
-                Box(Modifier.size(42.dp).background(Color(0xFF292342),RoundedCornerShape(14.dp)),contentAlignment=Alignment.Center){Text("✦",color=accent,style=MaterialTheme.typography.titleLarge)}
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)){Text(h.name,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium);Text(h.category+" · "+h.days.sorted().joinToString(" "){dayLabel(it)},color=Muted,style=MaterialTheme.typography.labelSmall)}
-                IconButton(onClick=onEdit){Icon(Icons.Default.Edit,"Изменить",tint=Muted)}
-                IconButton(onClick=onArchive){Icon(Icons.Default.Archive,"В архив",tint=Muted)}
+                Box(Modifier.size(46.dp).background(Color(0xFF292342),RoundedCornerShape(15.dp)),contentAlignment=Alignment.Center){Text(emoji,style=MaterialTheme.typography.titleLarge)}
+                Spacer(Modifier.width(11.dp))
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                    Text(h.name,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
+                    Text(h.category+" · "+h.days.sorted().joinToString(" · "){dayLabel(it)},color=Muted,style=MaterialTheme.typography.labelSmall,maxLines=1)
+                }
+                FilledTonalButton(onClick=onToggle,colors=ButtonDefaults.filledTonalButtonColors(containerColor=if(doneToday) Color(0xFF174C42) else Color(0xFF30294A),contentColor=if(doneToday) Color(0xFF73E0BD) else Color(0xFFB7A8FF)),contentPadding=PaddingValues(horizontal=12.dp,vertical=8.dp)) {
+                    Text(if(doneToday) "✓" else "+",fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
+                }
             }
-            Row(horizontalArrangement=Arrangement.spacedBy(14.dp),verticalAlignment=Alignment.CenterVertically) {
-                Text(if(currentStreak>=3) "🔥 ${currentStreak} дней" else "Серия ${currentStreak} дней",color=if(currentStreak>=3) Color(0xFFFFA45C) else Muted,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.labelMedium)
-                Text("Рекорд ${best}",color=Muted,style=MaterialTheme.typography.labelMedium)
-                Spacer(Modifier.weight(1f));Text("${percent}%",color=Green,fontWeight=FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f).background(Color(0xFF222033),RoundedCornerShape(13.dp)).padding(9.dp)) {
+                    Text(if(currentStreak>=3) "🔥 "+currentStreak else currentStreak.toString(),color=if(currentStreak>=3) Color(0xFFFFB36B) else Color.White,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleLarge)
+                    Text("СЕРИЯ",color=Muted,style=MaterialTheme.typography.labelSmall)
+                }
+                Column(Modifier.weight(1f).background(Color(0xFF222033),RoundedCornerShape(13.dp)).padding(9.dp)) {
+                    Text(best.toString(),color=Color.White,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleLarge)
+                    Text("РЕКОРД",color=Muted,style=MaterialTheme.typography.labelSmall)
+                }
+                Column(Modifier.weight(1f).background(Color(0xFF222033),RoundedCornerShape(13.dp)).padding(9.dp)) {
+                    Text(percent.toString()+"%",color=Color(0xFF73D9B6),fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleLarge)
+                    Text("УСПЕХ",color=Muted,style=MaterialTheme.typography.labelSmall)
+                }
             }
-            Row(horizontalArrangement=Arrangement.spacedBy(3.dp),verticalAlignment=Alignment.CenterVertically) {
-                (0 until 12).forEach{week->
-                    Column(verticalArrangement=Arrangement.spacedBy(3.dp)){
-                        (0 until 7).forEach{weekday->
-                            val d=today.minusDays((83-week*7-weekday).toLong())
-                            val entry=entries.firstOrNull{it.habitId==h.id&&it.date==d.toString()}
-                            val scheduled=d.dayOfWeek.value in h.days
-                            val color=when{d.isAfter(today)->Color(0xFF202536);!scheduled->Color(0xFF202536);entry?.done==true->Color(0xFF55C9A5);entry?.skipped==true->Color(0xFF52617A);else->Color(0xFF3B304F)}
-                            Box(Modifier.size(10.dp).background(color,RoundedCornerShape(3.dp)))
+            Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                    Text("ИСТОРИЯ · 6 МЕСЯЦЕВ",color=Muted,style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)
+                    Text(completed.toString()+" выполнено",color=Muted,style=MaterialTheme.typography.labelSmall)
+                }
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(2.dp)) {
+                    (0 until 26).forEach { week ->
+                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                            (0 until 7).forEach { weekday ->
+                                val d=period[week*7+weekday]
+                                val entry=entries.firstOrNull{it.habitId==h.id&&it.date==d.toString()}
+                                val color=when {
+                                    d.dayOfWeek.value !in h.days || d.isAfter(today) -> Color(0xFF292A38)
+                                    entry?.done==true -> Color(0xFF57C99F)
+                                    entry?.skipped==true -> Color(0xFF64748B)
+                                    d==today -> Color(0xFF9B8CFF)
+                                    else -> Color(0xFF633F4D)
+                                }
+                                Box(Modifier.fillMaxWidth().aspectRatio(1f).background(color,RoundedCornerShape(2.dp)))
+                            }
                         }
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("12 недель активности",color=Muted,style=MaterialTheme.typography.labelSmall);Text("${completed} выполнено",color=Muted,style=MaterialTheme.typography.labelSmall)}
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically) {
+                TextButton(onClick=onEdit,contentPadding=PaddingValues(horizontal=7.dp)){Text("Изменить")}
+                TextButton(onClick=onArchive,contentPadding=PaddingValues(horizontal=7.dp)){Text("В архив")}
+            }
         }
     }
 }
@@ -428,19 +487,25 @@ private fun bestHabitStreak(habit:Habit,entries:List<Entry>):Int {
     var category by remember(initial?.id){mutableStateOf(initial?.category ?: "Личное")}
     var reminderTime by remember(initial?.id){mutableStateOf(initial?.reminderTime ?: "")}
     val selected= remember(initial?.id){ mutableStateListOf<Int>().apply { addAll(initial?.days ?: setOf(1,2,3,4,5,6,7)) } }
-    AlertDialog(onDismissRequest=close,title={Text(if(initial==null) "Новая привычка" else "Изменить привычку")},text={
-        Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(name,{name=it},label={Text("Название")},singleLine=true)
-            OutlinedTextField(category,{category=it},label={Text("Категория")},singleLine=true)
-            OutlinedTextField(reminderTime,{reminderTime=it},label={Text("Напоминание (ЧЧ:ММ)")},placeholder={Text("Например, 19:30")},singleLine=true,supportingText={Text("Оставь пустым, если напоминание не нужно")})
-            Text("Дни недели",fontWeight=FontWeight.SemiBold)
-            Text("Выбери дни, в которые привычка должна выполняться",color=Muted,style=MaterialTheme.typography.bodySmall)
-            (1..7).toList().chunked(4).forEach { rowDays ->
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    rowDays.forEach { d -> FilterChip(modifier=Modifier.weight(1f),selected=d in selected,onClick={if(d in selected) selected.remove(d) else selected.add(d)},label={Text(dayLabel(d),modifier=Modifier.fillMaxWidth(),textAlign=androidx.compose.ui.text.style.TextAlign.Center)}) }
-                    repeat(4-rowDays.size) { Spacer(Modifier.weight(1f)) }
+    AlertDialog(onDismissRequest=close,title={Text(if(initial==null) "Новая привычка" else "Изменить привычку",fontWeight=FontWeight.Bold)},text={
+        Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            Text("СОЗДАЙ СВОЙ РИТМ",color=Color(0xFF9B8CFF),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)
+            OutlinedTextField(name,{name=it},label={Text("Название привычки")},singleLine=true,modifier=Modifier.fillMaxWidth())
+            OutlinedTextField(category,{category=it},label={Text("Категория")},singleLine=true,modifier=Modifier.fillMaxWidth())
+            OutlinedTextField(reminderTime,{reminderTime=it},label={Text("Напоминание · ЧЧ:ММ")},placeholder={Text("Например, 19:30")},singleLine=true,modifier=Modifier.fillMaxWidth(),supportingText={Text("Необязательно")})
+            Text("РАСПИСАНИЕ",fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelMedium)
+            Text("В какие дни выполнять привычку?",color=Muted,style=MaterialTheme.typography.bodySmall)
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(3.dp)) {
+                (1..7).forEach { d ->
+                    val chosen=d in selected
+                    Box(Modifier.weight(1f).height(44.dp).background(if(chosen) Color(0xFF4A3C78) else Color(0xFF252638),RoundedCornerShape(10.dp)).clickable {
+                        if(chosen) selected.remove(d) else selected.add(d)
+                    },contentAlignment=Alignment.Center) {
+                        Text(dayLabel(d),color=if(chosen) Color.White else Muted,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.labelSmall)
+                    }
                 }
             }
+            Text(selected.size.toString()+" из 7 дней выбрано",color=Muted,style=MaterialTheme.typography.labelSmall)
         }
     },confirmButton={TextButton(enabled=name.isNotBlank()&&selected.isNotEmpty()&&(reminderTime.isBlank()||reminderTime.matches(Regex("^([01]\\d|2[0-3]):[0-5]\\d$"))),onClick={save(name,category,selected.toSet(),reminderTime.takeIf{it.isNotBlank()})}){Text("Сохранить")}},dismissButton={TextButton(onClick=close){Text("Отмена")}})
 }
