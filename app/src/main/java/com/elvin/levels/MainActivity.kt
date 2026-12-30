@@ -79,8 +79,8 @@ private fun LevelsApp(db: LevelDatabase) {
     var showNoteDialog by remember { mutableStateOf(false) }
     var editingNote by remember { mutableStateOf<StickyNote?>(null) }
     var showArchived by remember { mutableStateOf(false) }
-    var month by remember { mutableStateOf(YearMonth.of(2027, 1)) }
-    var selectedDate by remember { mutableStateOf(LocalDate.of(2027, 1, 1)) }
+    var month by remember { mutableStateOf(YearMonth.now()) }
+    var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     val habits = remember(refresh, showArchived) { db.habits(showArchived) }
     val entries = remember(refresh) { db.entries() }
     val tasks = remember(refresh) { db.tasks() }
@@ -118,10 +118,10 @@ private fun LevelsApp(db: LevelDatabase) {
                             Text("Сегодня выполнено", color=Muted)
                         }
                         Spacer(Modifier.height(14.dp))
-                        Text("Задачи на сегодня", style=MaterialTheme.typography.titleMedium, fontWeight=FontWeight.SemiBold)
+                        Text("Привычки на сегодня", style=MaterialTheme.typography.titleMedium, fontWeight=FontWeight.SemiBold)
                         Text("Серия: ${active.maxOfOrNull { streak(it, entries, today) } ?: 0} дней",color=Muted,style=MaterialTheme.typography.labelSmall)
                         if (scheduledToday.isEmpty()) EmptyText("На сегодня привычек нет. Добавь привычку и выбери дни.")
-                        LazyColumn(contentPadding=PaddingValues(vertical=8.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                        LazyColumn(Modifier.weight(1f), contentPadding=PaddingValues(vertical=8.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                             items(scheduledToday, key={it.id}) { h ->
                                 val checked = entries.any { it.habitId==h.id && it.date==today.toString() && it.done }
                                 HabitRow(h,checked,{ db.mark(h.id,today,!checked); refresh++ }, { editing=h; showAdd=true })
@@ -136,7 +136,7 @@ private fun LevelsApp(db: LevelDatabase) {
                             TextButton(onClick={showArchived=!showArchived}) { Text(if(showArchived) "Активные" else "Архив") }
                         }
                         if(habits.isEmpty()) EmptyText("Пока здесь пусто. Нажми +, чтобы создать привычку.")
-                        LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp), contentPadding=PaddingValues(bottom=80.dp)) {
+                        LazyColumn(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(8.dp), contentPadding=PaddingValues(bottom=80.dp)) {
                             items(habits,key={it.id}) { h ->
                                 CardBlock {
                                     Row(verticalAlignment=Alignment.CenterVertically) {
@@ -150,11 +150,11 @@ private fun LevelsApp(db: LevelDatabase) {
                     }
                     4 -> {
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-                            TextButton(enabled=month>YearMonth.of(2027,1),onClick={if(month>YearMonth.of(2027,1)) month=month.minusMonths(1)}) { Text("‹") }
+                            TextButton(onClick={month=month.minusMonths(1)}) { Text("‹") }
                             Text(month.format(DateTimeFormatter.ofPattern("LLLL yyyy",Locale("ru"))).replaceFirstChar{it.uppercase()},fontWeight=FontWeight.Bold)
-                            TextButton(enabled=month<YearMonth.of(2030,12),onClick={if(month<YearMonth.of(2030,12)) month=month.plusMonths(1)}) { Text("›") }
+                            TextButton(onClick={month=month.plusMonths(1)}) { Text("›") }
                         }
-                        Text("Период: январь 2027 — декабрь 2030",color=Muted,style=MaterialTheme.typography.labelSmall)
+                        TextButton(onClick={month=YearMonth.now(); selectedDate=LocalDate.now()}) { Text("Перейти к сегодня") }
                         val first=month.atDay(1)
                         val offset=first.dayOfWeek.value-1
                         val cells: List<LocalDate?> = List(offset) { null } + (1..month.lengthOfMonth()).map { month.atDay(it) }
