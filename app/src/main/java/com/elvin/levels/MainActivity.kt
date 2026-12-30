@@ -23,7 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.dp\nimport androidx.compose.ui.platform.LocalContext
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun LevelsApp(db: LevelDatabase) {
-    var refresh by remember { mutableIntStateOf(0) }
+    val context = LocalContext.current\n    var refresh by remember { mutableIntStateOf(0) }
     var tab by remember { mutableIntStateOf(0) }
     var showAdd by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Habit?>(null) }
@@ -124,7 +124,7 @@ private fun LevelsApp(db: LevelDatabase) {
                         Text("Даты доступны для просмотра с 2027 по 2030 год",color=Muted,style=MaterialTheme.typography.labelSmall)
                         val first=month.atDay(1)
                         val offset=first.dayOfWeek.value-1
-                        val cells=(0 until offset).map<Int,LocalDate?>{null} + (1..month.lengthOfMonth()).map{month.atDay(it)}
+                        val cells: List<LocalDate?> = List(offset) { null } + (1..month.lengthOfMonth()).map { month.atDay(it) }
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) { listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс").forEach { Text(it,color=Muted,modifier=Modifier.weight(1f),style=MaterialTheme.typography.labelSmall) } }
                         cells.chunked(7).forEach { week ->
                             Row(Modifier.fillMaxWidth()) {
