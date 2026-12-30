@@ -123,7 +123,7 @@ fun TaskDialog(initial: TaskItem?, save: (String, String, String, String?, Boole
         }
     }, confirmButton = {
         val validDate = runCatching { LocalDate.parse(date) }.isSuccess
-        val validTime = { value: String -> value.matches(Regex("^([01]\\\\d|2[0-3]):[0-5]\\\\d$")) }
+        val validTime = { value: String -> value.matches(Regex("^([01]\\d|2[0-3]):[0-5]\\d$")) }
         TextButton(enabled = title.isNotBlank() && validDate && (time.isBlank() || validTime(time)) && (reminder.isBlank() || validTime(reminder)), onClick = {
             save(title, details, date, time.takeIf { it.isNotBlank() }, repeat, priority, reminder.takeIf { it.isNotBlank() })
         }) { Text("Сохранить") }
