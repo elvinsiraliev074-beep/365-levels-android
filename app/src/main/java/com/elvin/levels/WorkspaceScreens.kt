@@ -14,6 +14,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import java.text.NumberFormat
 import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
@@ -21,10 +23,12 @@ fun WorkspaceScreen(db: LevelDatabase, refreshKey: Int, onChanged: () -> Unit) {
     var section by remember { mutableIntStateOf(0) }
     var showProject by remember { mutableStateOf(false) }
     var showFinance by remember { mutableStateOf(false) }
+    var financeMonth by remember { mutableStateOf(YearMonth.now()) }
     val projects = remember(refreshKey) { db.projects() }
     val finance = remember(refreshKey) { db.financeItems() }
-    val income = finance.filter { it.income }.sumOf { it.amount }
-    val expense = finance.filter { !it.income }.sumOf { it.amount }
+    val monthFinance = finance.filter { runCatching { YearMonth.from(LocalDate.parse(it.date)) }.getOrNull() == financeMonth }
+    val income = monthFinance.filter { it.income }.sumOf { it.amount }
+    val expense = monthFinance.filter { !it.income }.sumOf { it.amount }
     val money = NumberFormat.getNumberInstance(Locale("ru", "RU"))
     Column(Modifier.fillMaxSize()) {
         Text("Пространство", style = MaterialTheme.typography.titleLarge)
@@ -66,7 +70,12 @@ fun WorkspaceScreen(db: LevelDatabase, refreshKey: Int, onChanged: () -> Unit) {
             }
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF101A2D))) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("Баланс за весь период", color = Color(0xFF91A4C1))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(onClick = { financeMonth = financeMonth.minusMonths(1) }) { Text("‹") }
+                        Text(financeMonth.format(DateTimeFormatter.ofPattern("LLLL yyyy", Locale("ru"))).replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleMedium)
+                        TextButton(onClick = { financeMonth = financeMonth.plusMonths(1) }) { Text("›") }
+                    }
+                    Text("Итоги за месяц", color = Color(0xFF91A4C1))
                     Text(money.format(income - expense) + " ₽", style = MaterialTheme.typography.headlineMedium)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Доходы: " + money.format(income) + " ₽", color = Color(0xFF64D5C2))
@@ -75,9 +84,21 @@ fun WorkspaceScreen(db: LevelDatabase, refreshKey: Int, onChanged: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(8.dp))
-            if (finance.isEmpty()) Text("Добавь доход или расход — здесь появится история операций.", color = Color(0xFF91A4C1), modifier = Modifier.padding(vertical = 18.dp))
+            if (monthFinance.isNotEmpty()) {
+                val byCategory = monthFinance.filter { !it.income }.groupBy { it.category }.mapValues { entry -> entry.value.sumOf { it.amount } }.toList().sortedByDescending { it.second }
+                if (byCategory.isNotEmpty()) {
+                    Text("Расходы по категориям", style = MaterialTheme.typography.titleSmall)
+                    byCategory.forEach { (categoryName, total) ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(categoryName, color = Color(0xFF91A4C1))
+                            Text(money.format(total) + " ₽")
+                        }
+                    }
+                }
+            }
+            if (monthFinance.isEmpty()) Text("За этот месяц операций нет. Добавь доход или расход.", color = Color(0xFF91A4C1), modifier = Modifier.padding(vertical = 18.dp))
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(finance, key = { it.id }) { f ->
+                items(monthFinance, key = { it.id }) { f ->
                     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF101A2D))) {
                         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
