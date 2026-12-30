@@ -1,6 +1,8 @@
 package com.elvin.levels
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -59,20 +61,64 @@ fun WorkspaceScreen(db: LevelDatabase, refreshKey: Int, onChanged: () -> Unit) {
                 }
                 val labels = listOf("Запланировано", "В работе", "Завершено")
                 if (projects.isEmpty()) Text("Создай проект и отслеживай его движение по этапам.", color = WorkspaceMuted, modifier = Modifier.padding(vertical = 18.dp))
-                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(projects, key = { it.id }) { p ->
-                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = WorkspacePanel)) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(p.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                                    IconButton(onClick = { db.deleteProject(p.id); onChanged() }) { Icon(Icons.Default.Delete, "Удалить проект") }
+                Row(
+                    Modifier.weight(1f).fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    labels.forEachIndexed { index, label ->
+                        Column(
+                            Modifier.width(260.dp).fillMaxHeight(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Card(
+                                Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = WorkspacePanel)
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(label, style = MaterialTheme.typography.titleSmall)
+                                    Text(projects.count { it.status == index }.toString(), color = WorkspaceMuted)
                                 }
-                                if (p.description.isNotBlank()) Text(p.description, color = WorkspaceMuted)
-                                Text("Этап: " + labels[p.status.coerceIn(0, 2)], color = WorkspaceGreen)
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    labels.forEachIndexed { index, label ->
-                                        FilterChip(selected = p.status == index, onClick = { db.saveProject(p.id, p.name, p.description, index); onChanged() }, label = { Text(label, style = MaterialTheme.typography.labelSmall) })
+                            }
+                            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(projects.filter { it.status == index }, key = { it.id }) { p ->
+                                    Card(
+                                        Modifier.fillMaxWidth(),
+                                        colors = CardDefaults.cardColors(containerColor = WorkspacePanel)
+                                    ) {
+                                        Column(
+                                            Modifier.padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(
+                                                    p.name,
+                                                    modifier = Modifier.weight(1f),
+                                                    style = MaterialTheme.typography.titleMedium
+                                                )
+                                                IconButton(onClick = { db.deleteProject(p.id); onChanged() }) {
+                                                    Icon(Icons.Default.Delete, "Удалить проект")
+                                                }
+                                            }
+                                            if (p.description.isNotBlank()) Text(p.description, color = WorkspaceMuted)
+                                            labels.forEachIndexed { next, nextLabel ->
+                                                if (next != index) {
+                                                    TextButton(
+                                                        onClick = {
+                                                            db.saveProject(p.id, p.name, p.description, next)
+                                                            onChanged()
+                                                        }
+                                                    ) { Text("→ $nextLabel", style = MaterialTheme.typography.labelSmall) }
+                                                }
+                                            }
+                                        }
                                     }
+                                }
+                                if (projects.none { it.status == index }) {
+                                    item { Text("Пока пусто", color = WorkspaceMuted, modifier = Modifier.padding(8.dp)) }
                                 }
                             }
                         }
