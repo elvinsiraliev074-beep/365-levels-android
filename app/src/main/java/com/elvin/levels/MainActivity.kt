@@ -54,7 +54,7 @@ private fun LevelsApp(db: LevelDatabase) {
     val context = LocalContext.current
     var refresh by remember { mutableIntStateOf(0) }
     var tab by remember { mutableIntStateOf(0) }
-    var backupMessage by remember { mutableStateOf("") }\n    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    var backupMessage by remember { mutableStateOf("") }\n    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->\n        if (uri != null) {\n            val result = runCatching { context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(db.backup()) } ?: error("Не удалось сохранить файл") }\n            backupMessage = if (result.isSuccess) "Резервная копия сохранена" else "Не удалось сохранить резервную копию"\n        }\n    }\n    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val result = runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: error("Не удалось открыть файл") }.onSuccess { db.restore(it); ReminderScheduler.scheduleAll(context, db); refresh++; backupMessage = "Резервная копия импортирована" }.onFailure { backupMessage = "Ошибка импорта: проверь JSON-файл" }
@@ -160,7 +160,7 @@ private fun LevelsApp(db: LevelDatabase) {
                         Text("Выбрано: ${selectedDate.format(DateTimeFormatter.ofPattern("d MMMM yyyy",Locale("ru")))}",fontWeight=FontWeight.SemiBold)
                         val planned=active.filter{selectedDate.dayOfWeek.value in it.days}
                         if(planned.isEmpty()) EmptyText("На эту дату ничего не запланировано.")
-                        else planned.forEach { h -> val ok=entries.any{it.habitId==h.id&&it.date==selectedDate.toString()&&it.done}; Row(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically){Text(h.name,Modifier.weight(1f));Text(if(ok) "Выполнено" else if(selectedDate.isAfter(today)) "Ожидает" else "Не отмечено",color=if(ok) Green else Muted)} }
+                        else planned.forEach { h -> val ok=entries.any{it.habitId==h.id&&it.date==selectedDate.toString()&&it.done}; Row(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically){Text(h.name,Modifier.weight(1f));Text(if(ok) "Выполнено" else if(selectedDate.isAfter(today)) "Ожидает" else "Пропущено",color=if(ok) Green else Muted)} }
                     }
                     else -> {
                         CardBlock {
@@ -182,7 +182,7 @@ private fun LevelsApp(db: LevelDatabase) {
                             Text("Выполнено за 7 дней: $weekDone")
                             Text("Выполнено за месяц: $monthDone")
                             Text("Лучшая текущая серия: ${active.maxOfOrNull { streak(it, entries, today) } ?: 0} дней")
-                            Text("Достижения: ${achievementCount(entries, active)} / 5",color=Green)
+                            Text("Достижения: ${achievementCount(entries, active)} / 5",color=Green)\n                            achievementLabels(entries, active).forEach { Text("✓ $it",color=Muted,style=MaterialTheme.typography.labelSmall) }
                         }
                         Spacer(Modifier.height(12.dp))
                         Button(onClick={
