@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -103,7 +104,7 @@ private fun LevelsApp(db: LevelDatabase) {
             NavigationBar(containerColor = Panel) {
                 listOf("Сегодня","Задачи","Заметки","Привычки","Календарь","Прогресс","Ещё").forEachIndexed { i, label ->
                     NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = {
-                        when(i) { 0 -> Icon(Icons.Default.Check,null); 1 -> Icon(Icons.Default.Edit,null); 2 -> Icon(Icons.Default.Archive,null); 3 -> Icon(Icons.Default.Edit,null); 4 -> Icon(Icons.Default.CalendarMonth,null); else -> Icon(Icons.Default.BarChart,null) }
+                        when(i) { 0 -> Icon(Icons.Default.Check,null); 1 -> Icon(Icons.Default.Edit,null); 2 -> Icon(Icons.Default.Archive,null); 3 -> Icon(Icons.Default.Edit,null); 4 -> Icon(Icons.Default.CalendarMonth,null); 5 -> Icon(Icons.Default.BarChart,null); else -> Icon(Icons.Default.AccountBalanceWallet,null) }
                     }, label = { Text(label) })
                 }
             }
