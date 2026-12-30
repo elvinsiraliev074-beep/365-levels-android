@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -31,6 +32,7 @@ fun WorkspaceScreen(db: LevelDatabase, refreshKey: Int, onChanged: () -> Unit) {
     var section by remember { mutableIntStateOf(0) }
     var showProject by remember { mutableStateOf(false) }
     var showFinance by remember { mutableStateOf(false) }
+    var editingFinance by remember { mutableStateOf<FinanceItem?>(null) }
     var showBudget by remember { mutableStateOf(false) }
     var showGoal by remember { mutableStateOf(false) }
     var editingGoal by remember { mutableStateOf<SavingsGoal?>(null) }
@@ -128,7 +130,7 @@ fun WorkspaceScreen(db: LevelDatabase, refreshKey: Int, onChanged: () -> Unit) {
             1 -> {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Учёт денег", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    FilledTonalButton(onClick = { showFinance = true }) { Icon(Icons.Default.Add, null); Text("Операция") }
+                    FilledTonalButton(onClick = { editingFinance = null; showFinance = true }) { Icon(Icons.Default.Add, null); Text("Операция") }
                 }
                 Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = WorkspacePanel)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -157,6 +159,7 @@ fun WorkspaceScreen(db: LevelDatabase, refreshKey: Int, onChanged: () -> Unit) {
                             Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) { Text(f.title); Text(f.category + " · " + f.date, color = WorkspaceMuted, style = MaterialTheme.typography.labelSmall) }
                                 Text((if (f.income) "+" else "−") + money.format(f.amount) + " ₽", color = if (f.income) WorkspaceGreen else WorkspaceRed)
+                                IconButton(onClick = { editingFinance = f; showFinance = true }) { Icon(Icons.Default.Edit, "Изменить операцию") }
                                 IconButton(onClick = { db.deleteFinance(f.id); onChanged() }) { Icon(Icons.Default.Delete, "Удалить операцию") }
                             }
                         }
@@ -236,8 +239,14 @@ fun WorkspaceScreen(db: LevelDatabase, refreshKey: Int, onChanged: () -> Unit) {
         } }, confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { db.saveProject(null, name, description, 0); showProject = false; onChanged() }) { Text("Создать") } }, dismissButton = { TextButton(onClick = { showProject = false }) { Text("Отмена") } })
     }
     if (showFinance) {
-        var title by remember { mutableStateOf("") }; var amount by remember { mutableStateOf("") }; var category by remember { mutableStateOf("Другое") }; var isIncome by remember { mutableStateOf(false) }
-        AlertDialog(onDismissRequest = { showFinance = false }, title = { Text("Новая операция") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val initial = editingFinance
+        var title by remember(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
+        var amount by remember(initial?.id) { mutableStateOf(initial?.amount?.toString().orEmpty()) }
+        var category by remember(initial?.id) { mutableStateOf(initial?.category ?: "Другое") }
+        var isIncome by remember(initial?.id) { mutableStateOf(initial?.income ?: false) }
+        var date by remember(initial?.id) { mutableStateOf(initial?.date ?: LocalDate.now().toString()) }
+        val validDate = runCatching { LocalDate.parse(date) }.isSuccess
+        AlertDialog(onDismissRequest = { showFinance = false; editingFinance = null }, title = { Text(if(initial==null) "Новая операция" else "Изменить операцию") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 SegmentedButton(selected = !isIncome, onClick = { isIncome = false }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text("Расход") }
                 SegmentedButton(selected = isIncome, onClick = { isIncome = true }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text("Доход") }
@@ -245,7 +254,12 @@ fun WorkspaceScreen(db: LevelDatabase, refreshKey: Int, onChanged: () -> Unit) {
             OutlinedTextField(title, { title = it }, label = { Text("Название") }, singleLine = true)
             OutlinedTextField(amount, { amount = it }, label = { Text("Сумма в рублях") }, singleLine = true)
             OutlinedTextField(category, { category = it }, label = { Text("Категория") }, singleLine = true)
-        } }, confirmButton = { val parsed = amount.trim().toLongOrNull(); TextButton(enabled = title.isNotBlank() && parsed != null && parsed > 0 && category.isNotBlank(), onClick = { db.addFinance(title, parsed!!, category, isIncome, LocalDate.now().toString()); showFinance = false; onChanged() }) { Text("Сохранить") } }, dismissButton = { TextButton(onClick = { showFinance = false }) { Text("Отмена") } })
+            OutlinedTextField(date, { date = it }, label = { Text("Дата (ГГГГ-ММ-ДД)") }, singleLine = true)
+            if(!validDate) Text("Проверь формат даты.", color=MaterialTheme.colorScheme.error)
+        } }, confirmButton = { val parsed = amount.trim().toLongOrNull(); TextButton(enabled = title.isNotBlank() && parsed != null && parsed > 0 && category.isNotBlank() && validDate, onClick = {
+            if(initial==null) db.addFinance(title, parsed!!, category, isIncome, date) else db.updateFinance(initial.id,title,parsed!!,category,isIncome,date)
+            showFinance = false; editingFinance = null; onChanged()
+        }) { Text("Сохранить") } }, dismissButton = { TextButton(onClick = { showFinance = false; editingFinance = null }) { Text("Отмена") } })
     }
     if (showBudget) {
         var category by remember { mutableStateOf("") }; var amount by remember { mutableStateOf("") }
