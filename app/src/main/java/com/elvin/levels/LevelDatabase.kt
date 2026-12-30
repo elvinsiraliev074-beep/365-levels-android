@@ -24,13 +24,21 @@ data class StickyNote(
 )
 data class ProjectItem(val id: Long, val name: String, val description: String, val status: Int, val updatedAt: Long)
 data class FinanceItem(val id: Long, val title: String, val amount: Long, val category: String, val income: Boolean, val date: String)
+data class BudgetItem(val id: Long, val category: String, val month: String, val limitAmount: Long)
+data class SavingsGoal(val id: Long, val name: String, val target: Long, val saved: Long, val targetDate: String?)
 
-class LevelDatabase(context: Context) : SQLiteOpenHelper(context, "levels.db", null, 5) {
+class LevelDatabase(context: Context) : SQLiteOpenHelper(context, "levels.db", null, 6) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE habits(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, category TEXT NOT NULL, days TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0, reminder_time TEXT)")
         db.execSQL("CREATE TABLE entries(habit_id INTEGER NOT NULL, date TEXT NOT NULL, done INTEGER NOT NULL, skipped INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(habit_id,date), FOREIGN KEY(habit_id) REFERENCES habits(id) ON DELETE CASCADE)")
         createOrganizerTables(db)
         createWorkspaceTables(db)
+        createPlanningTables(db)
+    }
+
+    private fun createPlanningTables(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS budgets(id INTEGER PRIMARY KEY AUTOINCREMENT, category TEXT NOT NULL, month TEXT NOT NULL, limit_amount INTEGER NOT NULL, UNIQUE(category,month))")
+        db.execSQL("CREATE TABLE IF NOT EXISTS savings(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, target INTEGER NOT NULL, saved INTEGER NOT NULL DEFAULT 0, target_date TEXT)")
     }
 
     private fun createWorkspaceTables(db: SQLiteDatabase) {
@@ -48,6 +56,7 @@ class LevelDatabase(context: Context) : SQLiteOpenHelper(context, "levels.db", n
         if (oldVersion < 3) createOrganizerTables(db)
         if (oldVersion < 4) createWorkspaceTables(db)
         if (oldVersion < 5) db.execSQL("ALTER TABLE entries ADD COLUMN skipped INTEGER NOT NULL DEFAULT 0")
+        if (oldVersion < 6) createPlanningTables(db)
     }
 
     fun habits(includeArchived: Boolean = false): List<Habit> {
@@ -226,6 +235,41 @@ class LevelDatabase(context: Context) : SQLiteOpenHelper(context, "levels.db", n
 
     fun deleteFinance(id: Long) { writableDatabase.delete("finance", "id=?", arrayOf(id.toString())) }
 
+    fun budgets(month: String): List<BudgetItem> {
+        val out = mutableListOf<BudgetItem>()
+        readableDatabase.query("budgets", null, "month=?", arrayOf(month), null, null, "category COLLATE NOCASE").use { c ->
+            while (c.moveToNext()) out += BudgetItem(c.getLong(0), c.getString(1), c.getString(2), c.getLong(3))
+        }
+        return out
+    }
+
+    fun saveBudget(category: String, month: String, limit: Long) {
+        require(category.isNotBlank() && category.length <= 60 && month.matches(Regex("^\\d{4}-\\d{2}$")) && limit > 0)
+        val values = ContentValues().apply { put("category", category.trim()); put("month", month); put("limit_amount", limit) }
+        writableDatabase.insertWithOnConflict("budgets", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun deleteBudget(id: Long) { writableDatabase.delete("budgets", "id=?", arrayOf(id.toString())) }
+
+    fun savingsGoals(): List<SavingsGoal> {
+        val out = mutableListOf<SavingsGoal>()
+        readableDatabase.query("savings", null, null, null, null, null, "id DESC").use { c ->
+            while (c.moveToNext()) out += SavingsGoal(c.getLong(0), c.getString(1), c.getLong(2), c.getLong(3), c.getString(4))
+        }
+        return out
+    }
+
+    fun saveSavingsGoal(id: Long?, name: String, target: Long, saved: Long, targetDate: String?): Long {
+        require(name.isNotBlank() && name.length <= 120 && target > 0 && saved in 0..target)
+        if (targetDate != null) LocalDate.parse(targetDate)
+        val values = ContentValues().apply { put("name", name.trim()); put("target", target); put("saved", saved); if (targetDate == null) putNull("target_date") else put("target_date", targetDate) }
+        return if (id == null) writableDatabase.insertOrThrow("savings", null, values) else {
+            writableDatabase.update("savings", values, "id=?", arrayOf(id.toString())); id
+        }
+    }
+
+    fun deleteSavingsGoal(id: Long) { writableDatabase.delete("savings", "id=?", arrayOf(id.toString())) }
+
     fun backup(): String {
         val root = JSONObject()
         val habitArray = JSONArray()
@@ -244,8 +288,12 @@ class LevelDatabase(context: Context) : SQLiteOpenHelper(context, "levels.db", n
         projects().forEach { p -> projectArray.put(JSONObject().put("name", p.name).put("description", p.description).put("status", p.status).put("updatedAt", p.updatedAt)) }
         val financeArray = JSONArray()
         financeItems().forEach { f -> financeArray.put(JSONObject().put("title", f.title).put("amount", f.amount).put("category", f.category).put("income", f.income).put("date", f.date)) }
-        return root.put("format", 4).put("habits", habitArray).put("entries", entryArray)
-            .put("tasks", taskArray).put("notes", noteArray).put("projects", projectArray).put("finance", financeArray).toString(2)
+        val budgetArray = JSONArray()
+        readableDatabase.query("budgets", null, null, null, null, null, null).use { c -> while (c.moveToNext()) budgetArray.put(JSONObject().put("category", c.getString(1)).put("month", c.getString(2)).put("limit", c.getLong(3))) }
+        val savingsArray = JSONArray()
+        savingsGoals().forEach { g -> savingsArray.put(JSONObject().put("name", g.name).put("target", g.target).put("saved", g.saved).put("targetDate", g.targetDate)) }
+        return root.put("format", 5).put("habits", habitArray).put("entries", entryArray)
+            .put("tasks", taskArray).put("notes", noteArray).put("projects", projectArray).put("finance", financeArray).put("budgets", budgetArray).put("savings", savingsArray).toString(2)
     }
 
     private fun deletedTaskIds(): Set<Long> {
@@ -258,14 +306,16 @@ class LevelDatabase(context: Context) : SQLiteOpenHelper(context, "levels.db", n
         require(json.length <= 10_000_000) { "Backup file is too large" }
         val root = JSONObject(json)
         val format = root.getInt("format")
-        require(format in 1..4)
+        require(format in 1..5)
         val habitArray = root.getJSONArray("habits")
         val entryArray = root.getJSONArray("entries")
         val taskArray = root.optJSONArray("tasks") ?: JSONArray()
         val noteArray = root.optJSONArray("notes") ?: JSONArray()
         val projectArray = root.optJSONArray("projects") ?: JSONArray()
         val financeArray = root.optJSONArray("finance") ?: JSONArray()
-        require(habitArray.length() <= 1000 && entryArray.length() <= 100000 && taskArray.length() <= 10000 && noteArray.length() <= 10000 && projectArray.length() <= 10000 && financeArray.length() <= 100000)
+        val budgetArray = root.optJSONArray("budgets") ?: JSONArray()
+        val savingsArray = root.optJSONArray("savings") ?: JSONArray()
+        require(habitArray.length() <= 1000 && entryArray.length() <= 100000 && taskArray.length() <= 10000 && noteArray.length() <= 10000 && projectArray.length() <= 10000 && financeArray.length() <= 100000 && budgetArray.length() <= 10000 && savingsArray.length() <= 10000)
         val db = writableDatabase
         db.beginTransaction()
         try {
@@ -344,6 +394,23 @@ class LevelDatabase(context: Context) : SQLiteOpenHelper(context, "levels.db", n
                 if (!exists.moveToFirst()) db.insertOrThrow("finance", null, ContentValues().apply {
                     put("title", title); put("amount", amount); put("category", category); put("income", if(f.optBoolean("income")) 1 else 0); put("date", date)
                 })
+                exists.close()
+            }
+
+            for (i in 0 until budgetArray.length()) {
+                val b = budgetArray.getJSONObject(i); val category = b.getString("category").trim()
+                val month = b.getString("month"); val limit = b.getLong("limit")
+                require(category.isNotBlank() && category.length <= 60 && month.matches(Regex("^\\d{4}-\\d{2}$")) && limit > 0)
+                db.insertWithOnConflict("budgets", null, ContentValues().apply { put("category", category); put("month", month); put("limit_amount", limit) }, SQLiteDatabase.CONFLICT_IGNORE)
+            }
+            for (i in 0 until savingsArray.length()) {
+                val g = savingsArray.getJSONObject(i); val name = g.getString("name").trim()
+                val target = g.getLong("target"); val saved = g.getLong("saved")
+                val date = g.optString("targetDate", "").takeIf { it.isNotBlank() }
+                require(name.isNotBlank() && name.length <= 120 && target > 0 && saved in 0..target)
+                if (date != null) LocalDate.parse(date)
+                val exists = db.rawQuery("SELECT id FROM savings WHERE name=? AND target=?", arrayOf(name, target.toString()))
+                if (!exists.moveToFirst()) db.insertOrThrow("savings", null, ContentValues().apply { put("name", name); put("target", target); put("saved", saved); if (date == null) putNull("target_date") else put("target_date", date) })
                 exists.close()
             }
             db.setTransactionSuccessful()
