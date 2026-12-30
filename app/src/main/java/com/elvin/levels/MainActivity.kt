@@ -1,6 +1,6 @@
 package com.elvin.levels
 
-import android.content.Intent
+import android.Manifest\nimport android.content.Intent\nimport android.content.pm.PackageManager\nimport android.os.Build\nimport androidx.core.content.ContextCompat
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -54,10 +54,10 @@ private fun LevelsApp(db: LevelDatabase) {
     val context = LocalContext.current
     var refresh by remember { mutableIntStateOf(0) }
     var tab by remember { mutableIntStateOf(0) }
-    var backupMessage by remember { mutableStateOf("") }
+    var backupMessage by remember { mutableStateOf("") }\n    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            val result = runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: error("Не удалось открыть файл") }.onSuccess { db.restore(it); refresh++; backupMessage = "Резервная копия импортирована" }.onFailure { backupMessage = "Ошибка импорта: проверь JSON-файл" }
+            val result = runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: error("Не удалось открыть файл") }.onSuccess { db.restore(it); ReminderScheduler.scheduleAll(context, db); refresh++; backupMessage = "Резервная копия импортирована" }.onFailure { backupMessage = "Ошибка импорта: проверь JSON-файл" }
         }
     }
     var showAdd by remember { mutableStateOf(false) }
@@ -121,7 +121,7 @@ private fun LevelsApp(db: LevelDatabase) {
                                 CardBlock {
                                     Row(verticalAlignment=Alignment.CenterVertically) {
                                         Column(Modifier.weight(1f)) { Text(h.name,fontWeight=FontWeight.SemiBold); Text("${h.category} · ${h.days.sorted().joinToString(" "){ dayLabel(it) }}",color=Muted,style=MaterialTheme.typography.labelSmall) }
-                                        TextButton(onClick={db.archive(h.id,!h.archived);refresh++}) { Text(if(h.archived) "Вернуть" else "В архив") }
+                                        TextButton(onClick={db.archive(h.id,!h.archived); db.habits(true).firstOrNull{it.id==h.id}?.let{ReminderScheduler.scheduleNext(context,it)}; if(!h.archived) ReminderScheduler.cancel(context,h.id); refresh++}) { Text(if(h.archived) "Вернуть" else "В архив") }
                                         TextButton(onClick={editing=h;showAdd=true}) { Text("Изменить") }
                                     }
                                 }
@@ -196,7 +196,7 @@ private fun LevelsApp(db: LevelDatabase) {
                 }
             }
         }
-        if(showAdd) HabitDialog(editing,{name,category,days -> db.save(editing?.id,name,category,days);refresh++;showAdd=false},{showAdd=false})
+        if(showAdd) HabitDialog(editing,{name,category,days,reminderTime ->\n            val id=db.save(editing?.id,name,category,days,reminderTime)\n            db.habits(true).firstOrNull{it.id==id}?.let{ReminderScheduler.scheduleNext(context,it)}\n            if(reminderTime!=null && Build.VERSION.SDK_INT>=33 && ContextCompat.checkSelfPermission(context,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)\n            refresh++;showAdd=false\n        },{showAdd=false})
     }
 }
 
@@ -213,18 +213,18 @@ private fun LevelsApp(db: LevelDatabase) {
         }
     }
 }
-@Composable private fun HabitDialog(initial:Habit?,save:(String,String,Set<Int>)->Unit,close:()->Unit) {
+@Composable private fun HabitDialog(initial:Habit?,save:(String,String,Set<Int>,String?)->Unit,close:()->Unit) {
     var name by remember(initial?.id){mutableStateOf(initial?.name.orEmpty())}
-    var category by remember(initial?.id){mutableStateOf(initial?.category ?: "Личное")}
+    var category by remember(initial?.id){mutableStateOf(initial?.category ?: "Личное")}\n    var reminderTime by remember(initial?.id){mutableStateOf(initial?.reminderTime ?: "")}
     val selected= remember(initial?.id){ mutableStateListOf<Int>().apply { addAll(initial?.days ?: setOf(1,2,3,4,5,6,7)) } }
     AlertDialog(onDismissRequest=close,title={Text(if(initial==null) "Новая привычка" else "Изменить привычку")},text={
         Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(name,{name=it},label={Text("Название")},singleLine=true)
-            OutlinedTextField(category,{category=it},label={Text("Категория")},singleLine=true)
+            OutlinedTextField(category,{category=it},label={Text("Категория")},singleLine=true)\n            OutlinedTextField(reminderTime,{reminderTime=it},label={Text("Напоминание (ЧЧ:ММ)")},placeholder={Text("Например, 19:30")},singleLine=true,supportingText={Text("Оставь пустым, если напоминание не нужно")})
             Text("Дни недели",fontWeight=FontWeight.SemiBold)
             Row(horizontalArrangement=Arrangement.spacedBy(2.dp)) { (1..7).forEach { d -> FilterChip(selected=d in selected,onClick={if(d in selected) selected.remove(d) else selected.add(d)},label={Text(dayLabel(d))}) } }
         }
-    },confirmButton={TextButton(enabled=name.isNotBlank()&&selected.isNotEmpty(),onClick={save(name,category,selected.toSet())}){Text("Сохранить")}},dismissButton={TextButton(onClick=close){Text("Отмена")}})
+    },confirmButton={TextButton(enabled=name.isNotBlank()&&selected.isNotEmpty()&&(reminderTime.isBlank()||reminderTime.matches(Regex("^([01]\\d|2[0-3]):[0-5]\\d$"))),onClick={save(name,category,selected.toSet(),reminderTime.takeIf{it.isNotBlank()})}){Text("Сохранить")}},dismissButton={TextButton(onClick=close){Text("Отмена")}})
 }
 private fun dayLabel(d:Int)=listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс").getOrElse(d-1){"?"}
 
