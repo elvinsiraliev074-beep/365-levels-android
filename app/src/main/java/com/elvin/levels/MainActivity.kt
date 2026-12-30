@@ -237,6 +237,7 @@ private fun LevelsApp(db: LevelDatabase) {
                             Text("Выполнено за 7 дней: $weekDone")
                             Text("Выполнено за месяц: $monthDone")
                             Text("Годовая динамика · ${today.year}",fontWeight=FontWeight.SemiBold)
+                            Text("Количество выполнений по месяцам",color=Muted,style=MaterialTheme.typography.labelSmall)
                             val maxMonthCount = (1..today.monthValue).maxOfOrNull { m ->
                                 entries.count { it.done && it.date.startsWith("%04d-%02d".format(today.year, m)) }
                             } ?: 1
