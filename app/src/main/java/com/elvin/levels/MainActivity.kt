@@ -38,10 +38,10 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val Bg = Color(0xFF0B1019)
-private val Panel = Color(0xFF151E2B)
-private val Blue = Color(0xFF4D8DFF)
-private val Green = Color(0xFF38C98B)
+private val Bg = Color(0xFF050914)
+private val Panel = Color(0xFF101A2D)
+private val Blue = Color(0xFF477BDB)
+private val Green = Color(0xFF64D5C2)
 private val Muted = Color(0xFF91A0B4)
 
 class MainActivity : ComponentActivity() {
@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         db = LevelDatabase(this)
+        db.rolloverDailyTasks(LocalDate.now())
         setContent { LevelsApp(db) }
     }
 }
@@ -73,11 +74,17 @@ private fun LevelsApp(db: LevelDatabase) {
     }
     var showAdd by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Habit?>(null) }
+    var showTaskDialog by remember { mutableStateOf(false) }
+    var editingTask by remember { mutableStateOf<TaskItem?>(null) }
+    var showNoteDialog by remember { mutableStateOf(false) }
+    var editingNote by remember { mutableStateOf<StickyNote?>(null) }
     var showArchived by remember { mutableStateOf(false) }
     var month by remember { mutableStateOf(YearMonth.of(2027, 1)) }
     var selectedDate by remember { mutableStateOf(LocalDate.of(2027, 1, 1)) }
     val habits = remember(refresh, showArchived) { db.habits(showArchived) }
     val entries = remember(refresh) { db.entries() }
+    val tasks = remember(refresh) { db.tasks() }
+    val notes = remember(refresh) { db.notes() }
     val active = habits.filter { !it.archived }
     val totalXp = entries.count { it.done } * 10
     val level = totalXp / 100 + 1
@@ -88,14 +95,14 @@ private fun LevelsApp(db: LevelDatabase) {
     MaterialTheme(colorScheme = darkColorScheme(primary = Blue, secondary = Green, background = Bg, surface = Panel)) {
         Scaffold(containerColor = Bg, bottomBar = {
             NavigationBar(containerColor = Panel) {
-                listOf("Сегодня","Привычки","Календарь","Статистика").forEachIndexed { i, label ->
+                listOf("Сегодня","Задачи","Заметки","Привычки","Календарь","Прогресс").forEachIndexed { i, label ->
                     NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = {
-                        when(i) { 0 -> Icon(Icons.Default.Check,null); 1 -> Icon(Icons.Default.Edit,null); 2 -> Icon(Icons.Default.CalendarMonth,null); else -> Icon(Icons.Default.BarChart,null) }
+                        when(i) { 0 -> Icon(Icons.Default.Check,null); 1 -> Icon(Icons.Default.Edit,null); 2 -> Icon(Icons.Default.Archive,null); 3 -> Icon(Icons.Default.Edit,null); 4 -> Icon(Icons.Default.CalendarMonth,null); else -> Icon(Icons.Default.BarChart,null) }
                     }, label = { Text(label) })
                 }
             }
         }, floatingActionButton = {
-            if (tab == 1) FloatingActionButton(onClick = { editing = null; showAdd = true }, containerColor = Blue) { Icon(Icons.Default.Add,"Добавить") }
+            if (tab in 1..3) FloatingActionButton(onClick = { when(tab) { 1 -> { editingTask=null; showTaskDialog=true }; 2 -> { editingNote=null; showNoteDialog=true }; else -> { editing=null; showAdd=true } } }, containerColor = Blue) { Icon(Icons.Default.Add,"Добавить") }
         }) { pad ->
             Column(Modifier.fillMaxSize().padding(pad).padding(horizontal=16.dp)) {
                 Row(Modifier.fillMaxWidth().padding(top=18.dp,bottom=14.dp), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
@@ -121,7 +128,9 @@ private fun LevelsApp(db: LevelDatabase) {
                             }
                         }
                     }
-                    1 -> {
+                    1 -> TaskScreen(tasks, { t -> db.setTaskDone(t.id, !t.done); refresh++ }, { t -> editingTask=t; showTaskDialog=true }, { t -> db.deleteTask(t.id); refresh++ })
+                    2 -> NoteScreen(notes, { n -> editingNote=n; showNoteDialog=true }, { n -> db.deleteNote(n.id); refresh++ }, { n -> db.saveNote(n.id,n.title,n.body,n.color,!n.pinned); refresh++ })
+                    3 -> {
                         Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.SpaceBetween, modifier=Modifier.fillMaxWidth()) {
                             Text(if(showArchived) "Архив" else "Мои привычки", style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
                             TextButton(onClick={showArchived=!showArchived}) { Text(if(showArchived) "Активные" else "Архив") }
@@ -139,7 +148,7 @@ private fun LevelsApp(db: LevelDatabase) {
                             }
                         }
                     }
-                    2 -> {
+                    4 -> {
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
                             TextButton(enabled=month>YearMonth.of(2027,1),onClick={if(month>YearMonth.of(2027,1)) month=month.minusMonths(1)}) { Text("‹") }
                             Text(month.format(DateTimeFormatter.ofPattern("LLLL yyyy",Locale("ru"))).replaceFirstChar{it.uppercase()},fontWeight=FontWeight.Bold)
@@ -205,6 +214,8 @@ private fun LevelsApp(db: LevelDatabase) {
                 }
             }
         }
+        if(showTaskDialog) TaskDialog(editingTask,{title,details,date,time,repeat,priority,reminder -> db.saveTask(editingTask?.id,title,details,date,time,repeat,priority,reminder); refresh++; showTaskDialog=false },{showTaskDialog=false})
+        if(showNoteDialog) NoteDialog(editingNote,{title,body,color,pinned -> db.saveNote(editingNote?.id,title,body,color,pinned); refresh++; showNoteDialog=false },{showNoteDialog=false})
         if(showAdd) HabitDialog(editing,{name,category,days,reminderTime ->
             val id=db.save(editing?.id,name,category,days,reminderTime)
             db.habits(true).firstOrNull{it.id==id}?.let{ReminderScheduler.scheduleNext(context,it)}
