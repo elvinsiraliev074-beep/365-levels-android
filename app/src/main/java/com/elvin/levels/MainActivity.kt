@@ -237,6 +237,9 @@ private fun LevelsApp(db: LevelDatabase) {
                             Text("Выполнено за 7 дней: $weekDone")
                             Text("Выполнено за месяц: $monthDone")
                             Text("Годовая динамика · ${today.year}",fontWeight=FontWeight.SemiBold)
+                            val maxMonthCount = (1..today.monthValue).maxOfOrNull { m ->
+                                entries.count { it.done && it.date.startsWith("%04d-%02d".format(today.year, m)) }
+                            } ?: 1
                             (1..today.monthValue).forEach { monthNumber ->
                                 val monthKey = "%04d-%02d".format(today.year, monthNumber)
                                 val monthCount = entries.count { it.done && it.date.startsWith(monthKey) }
@@ -247,7 +250,7 @@ private fun LevelsApp(db: LevelDatabase) {
                                         Text("$monthCount",color=Muted,style=MaterialTheme.typography.labelSmall)
                                     }
                                     LinearProgressIndicator(
-                                        progress={ if (monthDone == 0 && monthCount == 0) 0f else monthCount.toFloat() / (1 + (0 until today.monthValue).maxOfOrNull { m -> entries.count { it.done && it.date.startsWith("%04d-%02d".format(today.year, m + 1)) } }!!).coerceAtLeast(1) },
+                                        progress={ monthCount.toFloat() / maxMonthCount.coerceAtLeast(1) },
                                         modifier=Modifier.fillMaxWidth(), color=Blue
                                     )
                                 }
