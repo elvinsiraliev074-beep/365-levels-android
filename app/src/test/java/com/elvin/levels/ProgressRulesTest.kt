@@ -25,6 +25,17 @@ class ProgressRulesTest {
         assertEquals(1, streak(habit, entries, today))
     }
 
+    @Test fun intentionalRestDayDoesNotBreakStreak() {
+        val habit = Habit(1, "Read", "Personal", (1..7).toSet(), false, null)
+        val today = LocalDate.of(2027, 1, 3)
+        val entries = listOf(
+            Entry(1, "2027-01-03", true),
+            Entry(1, "2027-01-02", false, true),
+            Entry(1, "2027-01-01", true)
+        )
+        assertEquals(2, streak(habit, entries, today))
+    }
+
     @Test fun streakSkipsUnscheduledDaysButStopsAtMissedScheduledDay() {
         val habit = Habit(1, "Read", "Personal", setOf(1, 3, 5), false, null)
         val sunday = LocalDate.of(2027, 1, 3)
