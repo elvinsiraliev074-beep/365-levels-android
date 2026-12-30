@@ -161,7 +161,7 @@ private fun LevelsApp(db: LevelDatabase) {
                         }
                     }
                     1 -> TaskScreen(tasks, { t -> db.setTaskDone(t.id, !t.done); if(t.done) db.tasks().firstOrNull{it.id==t.id}?.let{TaskReminderScheduler.schedule(context,it)} else TaskReminderScheduler.cancel(context,t.id); refresh++ }, { t -> editingTask=t; showTaskDialog=true }, { t -> TaskReminderScheduler.cancel(context,t.id); db.deleteTask(t.id); refresh++ })
-                    2 -> NoteScreen(notes, { n -> editingNote=n; showNoteDialog=true }, { n -> db.deleteNote(n.id); refresh++ }, { n -> db.saveNote(n.id,n.title,n.body,n.color,!n.pinned); refresh++ })
+                    2 -> NoteScreen(notes, { n -> editingNote=n; showNoteDialog=true }, { n -> db.deleteNote(n.id); refresh++ }, { n -> db.saveNote(n.id,n.title,n.body,n.color,!n.pinned,n.folder); refresh++ })
                     3 -> {
                         Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.SpaceBetween, modifier=Modifier.fillMaxWidth()) {
                             Text(if(showArchived) "Архив" else "Мои привычки", style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
@@ -270,7 +270,7 @@ private fun LevelsApp(db: LevelDatabase) {
             if(reminder!=null && Build.VERSION.SDK_INT>=33 && ContextCompat.checkSelfPermission(context,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
             refresh++; showTaskDialog=false
         },{showTaskDialog=false})
-        if(showNoteDialog) NoteDialog(editingNote,{title,body,color,pinned -> db.saveNote(editingNote?.id,title,body,color,pinned); refresh++; showNoteDialog=false },{showNoteDialog=false})
+        if(showNoteDialog) NoteDialog(editingNote,{title,body,color,pinned,folder -> db.saveNote(editingNote?.id,title,body,color,pinned,folder); refresh++; showNoteDialog=false },{showNoteDialog=false})
         if(showAdd) HabitDialog(editing,{name,category,days,reminderTime ->
             val id=db.save(editing?.id,name,category,days,reminderTime)
             db.habits(true).firstOrNull{it.id==id}?.let{ReminderScheduler.scheduleNext(context,it)}
