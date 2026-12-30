@@ -2,7 +2,7 @@ name: Build 365 LEVELS APK
 
 concurrency:
   group: 365-levels-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 on:
   workflow_dispatch:
