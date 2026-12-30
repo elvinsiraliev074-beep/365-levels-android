@@ -1,0 +1,207 @@
+package com.elvin.levels
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val Bg = Color(0xFF0B1019)
+private val Panel = Color(0xFF151E2B)
+private val Blue = Color(0xFF4D8DFF)
+private val Green = Color(0xFF38C98B)
+private val Muted = Color(0xFF91A0B4)
+
+class MainActivity : ComponentActivity() {
+    private lateinit var db: LevelDatabase
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        db = LevelDatabase(this)
+        setContent { LevelsApp(db) }
+    }
+}
+
+@Composable
+private fun LevelsApp(db: LevelDatabase) {
+    var refresh by remember { mutableIntStateOf(0) }
+    var tab by remember { mutableIntStateOf(0) }
+    var showAdd by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Habit?>(null) }
+    var showArchived by remember { mutableStateOf(false) }
+    var month by remember { mutableStateOf(YearMonth.now()) }
+    var selectedDate by remember { mutableStateOf(LocalDate.now()) }
+    val habits = remember(refresh, showArchived) { db.habits(showArchived) }
+    val entries = remember(refresh) { db.entries() }
+    val active = habits.filter { !it.archived }
+    val totalXp = entries.count { it.done } * 10
+    val level = totalXp / 100 + 1
+    val today = LocalDate.now()
+    val scheduledToday = active.filter { today.dayOfWeek.value in it.days }
+    val doneToday = scheduledToday.count { h -> entries.any { it.habitId == h.id && it.date == today.toString() && it.done } }
+
+    MaterialTheme(colorScheme = darkColorScheme(primary = Blue, secondary = Green, background = Bg, surface = Panel)) {
+        Scaffold(containerColor = Bg, bottomBar = {
+            NavigationBar(containerColor = Panel) {
+                listOf("Сегодня","Привычки","Календарь","Статистика").forEachIndexed { i, label ->
+                    NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = {
+                        when(i) { 0 -> Icon(Icons.Default.Check,null); 1 -> Icon(Icons.Default.Edit,null); 2 -> Icon(Icons.Default.CalendarMonth,null); else -> Icon(Icons.Default.BarChart,null) }
+                    }, label = { Text(label) })
+                }
+            }
+        }, floatingActionButton = {
+            if (tab == 1) FloatingActionButton(onClick = { editing = null; showAdd = true }, containerColor = Blue) { Icon(Icons.Default.Add,"Добавить") }
+        }) { pad ->
+            Column(Modifier.fillMaxSize().padding(pad).padding(horizontal=16.dp)) {
+                Row(Modifier.fillMaxWidth().padding(top=18.dp,bottom=14.dp), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
+                    Column { Text("365 LEVELS", style=MaterialTheme.typography.titleLarge, fontWeight=FontWeight.Bold); Text("Твоя система прогресса", color=Muted, style=MaterialTheme.typography.labelMedium) }
+                    Text("LVL $level", color=Green, fontWeight=FontWeight.Bold)
+                }
+                when(tab) {
+                    0 -> {
+                        CardBlock {
+                            Text(today.format(DateTimeFormatter.ofPattern("EEEE, d MMMM",Locale("ru"))).replaceFirstChar { it.uppercase() }, color=Muted)
+                            Text("$doneToday / ${scheduledToday.size}", style=MaterialTheme.typography.headlineLarge, fontWeight=FontWeight.Bold)
+                            LinearProgressIndicator(progress={ if(scheduledToday.isEmpty()) 0f else doneToday.toFloat()/scheduledToday.size }, modifier=Modifier.fillMaxWidth(), color=Green)
+                            Text("Сегодня выполнено", color=Muted)
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Text("Задачи на сегодня", style=MaterialTheme.typography.titleMedium, fontWeight=FontWeight.SemiBold)
+                        if (scheduledToday.isEmpty()) EmptyText("На сегодня привычек нет. Добавь привычку и выбери дни.")
+                        LazyColumn(contentPadding=PaddingValues(vertical=8.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                            items(scheduledToday, key={it.id}) { h ->
+                                val checked = entries.any { it.habitId==h.id && it.date==today.toString() && it.done }
+                                HabitRow(h,checked,{ db.mark(h.id,today,!checked); refresh++ }, { editing=h; showAdd=true })
+                            }
+                        }
+                    }
+                    1 -> {
+                        Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.SpaceBetween, modifier=Modifier.fillMaxWidth()) {
+                            Text(if(showArchived) "Архив" else "Мои привычки", style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
+                            TextButton(onClick={showArchived=!showArchived}) { Text(if(showArchived) "Активные" else "Архив") }
+                        }
+                        if(habits.isEmpty()) EmptyText("Пока здесь пусто. Нажми +, чтобы создать привычку.")
+                        LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp), contentPadding=PaddingValues(bottom=80.dp)) {
+                            items(habits,key={it.id}) { h ->
+                                CardBlock {
+                                    Row(verticalAlignment=Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) { Text(h.name,fontWeight=FontWeight.SemiBold); Text("${h.category} · ${h.days.sorted().joinToString(" "){ dayLabel(it) }}",color=Muted,style=MaterialTheme.typography.labelSmall) }
+                                        TextButton(onClick={db.archive(h.id,!h.archived);refresh++}) { Text(if(h.archived) "Вернуть" else "В архив") }
+                                        TextButton(onClick={editing=h;showAdd=true}) { Text("Изменить") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    2 -> {
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                            TextButton(onClick={month=month.minusMonths(1)}) { Text("‹") }
+                            Text(month.format(DateTimeFormatter.ofPattern("LLLL yyyy",Locale("ru"))).replaceFirstChar{it.uppercase()},fontWeight=FontWeight.Bold)
+                            TextButton(onClick={month=month.plusMonths(1)}) { Text("›") }
+                        }
+                        Text("Даты доступны для просмотра с 2027 по 2030 год",color=Muted,style=MaterialTheme.typography.labelSmall)
+                        val first=month.atDay(1)
+                        val offset=first.dayOfWeek.value-1
+                        val cells=(0 until offset).map<Int,LocalDate?>{null} + (1..month.lengthOfMonth()).map{month.atDay(it)}
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) { listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс").forEach { Text(it,color=Muted,modifier=Modifier.weight(1f),style=MaterialTheme.typography.labelSmall) } }
+                        cells.chunked(7).forEach { week ->
+                            Row(Modifier.fillMaxWidth()) {
+                                week.forEach { d ->
+                                    Box(Modifier.weight(1f).padding(2.dp).aspectRatio(1f).background(if(d==selectedDate) Blue else Panel,RoundedCornerShape(9.dp)).clickable(enabled=d!=null){selectedDate=d!!},contentAlignment=Alignment.Center) {
+                                        if(d!=null) {
+                                            val planned=active.filter{d.dayOfWeek.value in it.days}
+                                            val done=planned.count{h->entries.any{it.habitId==h.id&&it.date==d.toString()&&it.done}}
+                                            Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                                                Text(d.dayOfMonth.toString(),color=Color.White)
+                                                if(planned.isNotEmpty()) Text(if(done==planned.size) "●" else if(done>0) "◐" else "○",color=if(done==planned.size) Green else Muted,style=MaterialTheme.typography.labelSmall)
+                                            }
+                                        }
+                                    }
+                                }
+                                repeat(7-week.size){ Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Text("Выбрано: ${selectedDate.format(DateTimeFormatter.ofPattern("d MMMM yyyy",Locale("ru")))}",fontWeight=FontWeight.SemiBold)
+                        val planned=active.filter{selectedDate.dayOfWeek.value in it.days}
+                        if(planned.isEmpty()) EmptyText("На эту дату ничего не запланировано.")
+                        else planned.forEach { h -> val ok=entries.any{it.habitId==h.id&&it.date==selectedDate.toString()&&it.done}; Row(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically){Text(h.name,Modifier.weight(1f));Text(if(ok) "Выполнено" else if(selectedDate.isAfter(today)) "Ожидает" else "Не отмечено",color=if(ok) Green else Muted)} }
+                    }
+                    else -> {
+                        CardBlock {
+                            Text("Общий опыт",color=Muted)
+                            Text("$totalXp XP",style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Bold)
+                            Text("Уровень $level · до следующего уровня ${100-totalXp%100} XP",color=Green)
+                            LinearProgressIndicator(progress={ (totalXp%100)/100f },modifier=Modifier.fillMaxWidth())
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        CardBlock {
+                            Text("Статистика",fontWeight=FontWeight.SemiBold)
+                            Text("Выполнено отметок: ${entries.count{it.done}}")
+                            Text("Активных привычек: ${active.size}")
+                            Text("Запланировано сегодня: ${scheduledToday.size}")
+                            Text("Выполнено сегодня: $doneToday")
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Button(onClick={
+                            val intent=Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_TEXT,db.backup())
+                            // Text export is shareable without exposing database files.
+                        },modifier=Modifier.fillMaxWidth()) { Text("Подготовить резервную копию") }
+                        Text("Резервная копия будет подготовлена в виде JSON. Импорт пока не подключён в интерфейсе.",color=Muted,style=MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+        if(showAdd) HabitDialog(editing,{name,category,days -> db.save(editing?.id,name,category,days);refresh++;showAdd=false},{showAdd=false})
+    }
+}
+
+@Composable private fun CardBlock(content:@Composable ColumnScope.()->Unit) {
+    Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(18.dp),modifier=Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp),content=content) }
+}
+@Composable private fun EmptyText(s:String) { Text(s,color=Muted,modifier=Modifier.padding(vertical=18.dp)) }
+@Composable private fun HabitRow(h:Habit,checked:Boolean,onToggle:()->Unit,onEdit:()->Unit) {
+    Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically) {
+            Checkbox(checked=checked,onCheckedChange={onToggle()},colors=CheckboxDefaults.colors(checkedColor=Green))
+            Column(Modifier.weight(1f)) { Text(h.name,fontWeight=FontWeight.SemiBold); Text(h.category,color=Muted,style=MaterialTheme.typography.labelSmall) }
+            IconButton(onClick=onEdit){Icon(Icons.Default.Edit,"Изменить",tint=Muted)}
+        }
+    }
+}
+@Composable private fun HabitDialog(initial:Habit?,save:(String,String,Set<Int>)->Unit,close:()->Unit) {
+    var name by remember(initial?.id){mutableStateOf(initial?.name.orEmpty())}
+    var category by remember(initial?.id){mutableStateOf(initial?.category ?: "Личное")}
+    val selected= remember(initial?.id){ mutableStateListOf<Int>().apply { addAll(initial?.days ?: setOf(1,2,3,4,5,6,7)) } }
+    AlertDialog(onDismissRequest=close,title={Text(if(initial==null) "Новая привычка" else "Изменить привычку")},text={
+        Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(name,{name=it},label={Text("Название")},singleLine=true)
+            OutlinedTextField(category,{category=it},label={Text("Категория")},singleLine=true)
+            Text("Дни недели",fontWeight=FontWeight.SemiBold)
+            Row(horizontalArrangement=Arrangement.spacedBy(2.dp)) { (1..7).forEach { d -> FilterChip(selected=d in selected,onClick={if(d in selected) selected.remove(d) else selected.add(d)},label={Text(dayLabel(d))}) } }
+        }
+    },confirmButton={TextButton(enabled=name.isNotBlank()&&selected.isNotEmpty(),onClick={save(name,category,selected.toSet())}){Text("Сохранить")}},dismissButton={TextButton(onClick=close){Text("Отмена")}})
+}
+private fun dayLabel(d:Int)=listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс").getOrElse(d-1){"?"}
