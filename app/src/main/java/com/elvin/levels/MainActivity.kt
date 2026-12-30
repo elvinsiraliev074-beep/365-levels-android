@@ -23,7 +23,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp\nimport androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -46,7 +47,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun LevelsApp(db: LevelDatabase) {
-    val context = LocalContext.current\n    var refresh by remember { mutableIntStateOf(0) }
+    val context = LocalContext.current
+    var refresh by remember { mutableIntStateOf(0) }
     var tab by remember { mutableIntStateOf(0) }
     var showAdd by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Habit?>(null) }
@@ -88,7 +90,8 @@ private fun LevelsApp(db: LevelDatabase) {
                             Text("Сегодня выполнено", color=Muted)
                         }
                         Spacer(Modifier.height(14.dp))
-                        Text("Задачи на сегодня", style=MaterialTheme.typography.titleMedium, fontWeight=FontWeight.SemiBold)\n                        Text("Серия: ${active.maxOfOrNull { streak(it, entries, today) } ?: 0} дней",color=Muted,style=MaterialTheme.typography.labelSmall)
+                        Text("Задачи на сегодня", style=MaterialTheme.typography.titleMedium, fontWeight=FontWeight.SemiBold)
+                        Text("Серия: ${active.maxOfOrNull { streak(it, entries, today) } ?: 0} дней",color=Muted,style=MaterialTheme.typography.labelSmall)
                         if (scheduledToday.isEmpty()) EmptyText("На сегодня привычек нет. Добавь привычку и выбери дни.")
                         LazyColumn(contentPadding=PaddingValues(vertical=8.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                             items(scheduledToday, key={it.id}) { h ->
@@ -162,7 +165,14 @@ private fun LevelsApp(db: LevelDatabase) {
                             Text("Выполнено отметок: ${entries.count{it.done}}")
                             Text("Активных привычек: ${active.size}")
                             Text("Запланировано сегодня: ${scheduledToday.size}")
-                            Text("Выполнено сегодня: $doneToday")\n                            val weekStart=today.minusDays(6)\n                            val weekDone=entries.count { it.done && runCatching { LocalDate.parse(it.date) }.getOrNull()?.let { d -> !d.isBefore(weekStart) && !d.isAfter(today) }==true }\n                            val monthDone=entries.count { it.done && it.date.startsWith(today.toString().substring(0,7)) }\n                            Text("Выполнено за 7 дней: $weekDone")\n                            Text("Выполнено за месяц: $monthDone")\n                            Text("Лучшая текущая серия: ${active.maxOfOrNull { streak(it, entries, today) } ?: 0} дней")\n                            Text("Достижения: ${achievementCount(entries, active)} / 5",color=Green)
+                            Text("Выполнено сегодня: $doneToday")
+                            val weekStart=today.minusDays(6)
+                            val weekDone=entries.count { it.done && runCatching { LocalDate.parse(it.date) }.getOrNull()?.let { d -> !d.isBefore(weekStart) && !d.isAfter(today) }==true }
+                            val monthDone=entries.count { it.done && it.date.startsWith(today.toString().substring(0,7)) }
+                            Text("Выполнено за 7 дней: $weekDone")
+                            Text("Выполнено за месяц: $monthDone")
+                            Text("Лучшая текущая серия: ${active.maxOfOrNull { streak(it, entries, today) } ?: 0} дней")
+                            Text("Достижения: ${achievementCount(entries, active)} / 5",color=Green)
                         }
                         Spacer(Modifier.height(12.dp))
                         Button(onClick={
@@ -205,4 +215,20 @@ private fun LevelsApp(db: LevelDatabase) {
     },confirmButton={TextButton(enabled=name.isNotBlank()&&selected.isNotEmpty(),onClick={save(name,category,selected.toSet())}){Text("Сохранить")}},dismissButton={TextButton(onClick=close){Text("Отмена")}})
 }
 private fun dayLabel(d:Int)=listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс").getOrElse(d-1){"?"}
-\nprivate fun streak(habit: Habit, entries: List<Entry>, today: LocalDate): Int {\n    var date=today\n    if(date.dayOfWeek.value !in habit.days) date=date.minusDays(1)\n    var count=0\n    var guard=0\n    while(guard<1500 && date.dayOfWeek.value in habit.days) {\n        if(entries.none { it.habitId==habit.id && it.date==date.toString() && it.done }) break\n        count++; date=date.minusDays(1); while(date.dayOfWeek.value !in habit.days && guard<1500) { date=date.minusDays(1); guard++ }\n        guard++\n    }\n    return count\n}\nprivate fun achievementCount(entries: List<Entry>, habits: List<Habit>): Int {\n    val completed=entries.count { it.done }\n    return listOf(completed>=1,completed>=10,completed>=50,completed>=100,habits.isNotEmpty() && habits.all { h -> entries.any { it.habitId==h.id && it.done } }).count { it }\n}\n
+
+private fun streak(habit: Habit, entries: List<Entry>, today: LocalDate): Int {
+    var date=today
+    if(date.dayOfWeek.value !in habit.days) date=date.minusDays(1)
+    var count=0
+    var guard=0
+    while(guard<1500 && date.dayOfWeek.value in habit.days) {
+        if(entries.none { it.habitId==habit.id && it.date==date.toString() && it.done }) break
+        count++; date=date.minusDays(1); while(date.dayOfWeek.value !in habit.days && guard<1500) { date=date.minusDays(1); guard++ }
+        guard++
+    }
+    return count
+}
+private fun achievementCount(entries: List<Entry>, habits: List<Habit>): Int {
+    val completed=entries.count { it.done }
+    return listOf(completed>=1,completed>=10,completed>=50,completed>=100,habits.isNotEmpty() && habits.all { h -> entries.any { it.habitId==h.id && it.done } }).count { it }
+}
