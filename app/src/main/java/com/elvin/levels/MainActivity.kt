@@ -85,7 +85,7 @@ private fun LevelsApp(db: LevelDatabase) {
     var showTaskDialog by remember { mutableStateOf(false) }
     var editingTask by remember { mutableStateOf<TaskItem?>(null) }
     var showNoteDialog by remember { mutableStateOf(false) }
-    var editingNote by remember { mutableStateOf<StickyNote?>(null) }
+    var editingNote by remember { mutableStateOf<StickyNote?>(null) }\n    var showJournalDialog by remember { mutableStateOf(false) }\n    var editingJournal by remember { mutableStateOf<StickyNote?>(null) }
     var showArchived by remember { mutableStateOf(false) }
     var month by remember { mutableStateOf(YearMonth.now()) }
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
@@ -103,14 +103,14 @@ private fun LevelsApp(db: LevelDatabase) {
     MaterialTheme(colorScheme = darkColorScheme(primary = Blue, secondary = Green, background = Bg, surface = Panel)) {
         Scaffold(containerColor = Bg, bottomBar = {
             NavigationBar(containerColor = Panel) {
-                listOf("Сегодня","Задачи","Заметки","Привычки","Календарь","Прогресс","Ещё").forEachIndexed { i, label ->
+                listOf("Сегодня","Задачи","Заметки","Привычки","Календарь","Прогресс","Ещё","Дневник").forEachIndexed { i, label ->
                     NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = {
-                        when(i) { 0 -> Icon(Icons.Default.Check,null); 1 -> Icon(Icons.Default.Edit,null); 2 -> Icon(Icons.Default.Archive,null); 3 -> Icon(Icons.Default.Edit,null); 4 -> Icon(Icons.Default.CalendarMonth,null); 5 -> Icon(Icons.Default.BarChart,null); else -> Icon(Icons.Default.AccountBalanceWallet,null) }
+                        when(i) { 0 -> Icon(Icons.Default.Check,null); 1 -> Icon(Icons.Default.Edit,null); 2 -> Icon(Icons.Default.Archive,null); 3 -> Icon(Icons.Default.Edit,null); 4 -> Icon(Icons.Default.CalendarMonth,null); 5 -> Icon(Icons.Default.BarChart,null); 6 -> Icon(Icons.Default.AccountBalanceWallet,null); else -> Icon(Icons.Default.Edit,null) }
                     }, label = { Text(label) })
                 }
             }
         }, floatingActionButton = {
-            if (tab in 1..3) FloatingActionButton(onClick = { when(tab) { 1 -> { editingTask=null; showTaskDialog=true }; 2 -> { editingNote=null; showNoteDialog=true }; else -> { editing=null; showAdd=true } } }, containerColor = Blue) { Icon(Icons.Default.Add,"Добавить") }
+            if (tab in 1..3 || tab == 7) FloatingActionButton(onClick = { when(tab) { 1 -> { editingTask=null; showTaskDialog=true }; 2 -> { editingNote=null; showNoteDialog=true }; 7 -> { editingJournal=null; showJournalDialog=true }; else -> { editing=null; showAdd=true } } }, containerColor = Blue) { Icon(Icons.Default.Add,"Добавить") }
         }) { pad ->
             Column(Modifier.fillMaxSize().padding(pad).padding(horizontal=16.dp)) {
                 Row(Modifier.fillMaxWidth().padding(top=18.dp,bottom=14.dp), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
@@ -260,7 +260,7 @@ private fun LevelsApp(db: LevelDatabase) {
                         if(backupMessage.isNotBlank()) Text(backupMessage,color=Muted,style=MaterialTheme.typography.labelSmall)
                         Text("Импорт объединяет данные и не перезаписывает существующие отметки.",color=Muted,style=MaterialTheme.typography.labelSmall)
                     }
-                    else -> WorkspaceScreen(db, refresh) { refresh++ }
+                    6 -> WorkspaceScreen(db, refresh) { refresh++ }\n                    7 -> JournalScreen(notes.filter { it.folder == "Дневник" }, { entry -> editingJournal=entry; showJournalDialog=true }, { entry -> db.deleteNote(entry.id); refresh++ })
                 }
             }
         }
@@ -270,7 +270,7 @@ private fun LevelsApp(db: LevelDatabase) {
             if(reminder!=null && Build.VERSION.SDK_INT>=33 && ContextCompat.checkSelfPermission(context,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
             refresh++; showTaskDialog=false
         },{showTaskDialog=false})
-        if(showNoteDialog) NoteDialog(editingNote,{title,body,color,pinned,folder -> db.saveNote(editingNote?.id,title,body,color,pinned,folder); refresh++; showNoteDialog=false },{showNoteDialog=false})
+        if(showNoteDialog) NoteDialog(editingNote,{title,body,color,pinned,folder -> db.saveNote(editingNote?.id,title,body,color,pinned,folder); refresh++; showNoteDialog=false },{showNoteDialog=false})\n        if(showJournalDialog) JournalDialog(editingJournal,{date,body -> db.saveNote(editingJournal?.id,date,body,3,false,"Дневник"); refresh++; showJournalDialog=false },{showJournalDialog=false})
         if(showAdd) HabitDialog(editing,{name,category,days,reminderTime ->
             val id=db.save(editing?.id,name,category,days,reminderTime)
             db.habits(true).firstOrNull{it.id==id}?.let{ReminderScheduler.scheduleNext(context,it)}
