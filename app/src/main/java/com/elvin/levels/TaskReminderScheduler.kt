@@ -38,7 +38,7 @@ object TaskReminderScheduler {
         }
     }
 
-    fun scheduleAll(context: Context, db: LevelDatabase) {
+    fun snooze(context: Context, id: Long, title: String) {\n        val intent = Intent(context, TaskReminderReceiver::class.java).putExtra("task_id", id).putExtra("task_title", title)\n        val pending = PendingIntent.getBroadcast(context, requestCode(id), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)\n        val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager\n        alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + 10 * 60 * 1000L, pending)\n    }\n\n    fun scheduleAll(context: Context, db: LevelDatabase) {
         db.tasks().forEach { schedule(context, it) }
     }
 }
