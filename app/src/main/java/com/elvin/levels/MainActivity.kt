@@ -128,7 +128,7 @@ private fun LevelsApp(db: LevelDatabase) {
                             }
                         }
                     }
-                    1 -> TaskScreen(tasks, { t -> db.setTaskDone(t.id, !t.done); refresh++ }, { t -> editingTask=t; showTaskDialog=true }, { t -> db.deleteTask(t.id); refresh++ })
+                    1 -> TaskScreen(tasks, { t -> db.setTaskDone(t.id, !t.done); if(t.done) db.tasks().firstOrNull{it.id==t.id}?.let{TaskReminderScheduler.schedule(context,it)} else TaskReminderScheduler.cancel(context,t.id); refresh++ }, { t -> editingTask=t; showTaskDialog=true }, { t -> TaskReminderScheduler.cancel(context,t.id); db.deleteTask(t.id); refresh++ })
                     2 -> NoteScreen(notes, { n -> editingNote=n; showNoteDialog=true }, { n -> db.deleteNote(n.id); refresh++ }, { n -> db.saveNote(n.id,n.title,n.body,n.color,!n.pinned); refresh++ })
                     3 -> {
                         Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.SpaceBetween, modifier=Modifier.fillMaxWidth()) {
