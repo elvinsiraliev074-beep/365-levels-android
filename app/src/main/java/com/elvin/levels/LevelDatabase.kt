@@ -49,7 +49,7 @@ class LevelDatabase(context: Context) : SQLiteOpenHelper(context, "levels.db", n
     fun backup(): String {
         val root = JSONObject()
         val hs = JSONArray()
-        habits(true).forEach { h -> hs.put(JSONObject().put("id",h.id).put("name",h.name).put("category",h.category).put("days",JSONArray(h.days.sorted())).put("archived",h.archived)) }
+        habits(true).forEach { h -> hs.put(JSONObject().put("id",h.id).put("name",h.name).put("category",h.category).put("days",JSONArray(h.days.sorted())).put("archived",h.archived).put("reminderTime",h.reminderTime)) }
         val es = JSONArray()
         entries().forEach { e -> es.put(JSONObject().put("habitId",e.habitId).put("date",e.date).put("done",e.done)) }
         return root.put("format",1).put("habits",hs).put("entries",es).toString(2)
@@ -68,7 +68,7 @@ class LevelDatabase(context: Context) : SQLiteOpenHelper(context, "levels.db", n
                 val daysArray = h.getJSONArray("days")
                 val days = (0 until daysArray.length()).map { daysArray.getInt(it) }.filter { it in 1..7 }.toSet()
                 require(h.getString("name").isNotBlank() && days.isNotEmpty())
-                val v = ContentValues().apply { put("name",h.getString("name")); put("category",h.optString("category","Other")); put("days",days.joinToString(",")); put("archived",if(h.optBoolean("archived")) 1 else 0) }
+                val v = ContentValues().apply { put("name",h.getString("name")); put("category",h.optString("category","Other")); put("days",days.joinToString(",")); put("archived",if(h.optBoolean("archived")) 1 else 0); val time=h.optString("reminderTime",""); if(time.matches(Regex("^([01]\\d|2[0-3]):[0-5]\\d$"))) put("reminder_time",time) }
                 val existing = db.rawQuery("SELECT id FROM habits WHERE name=? AND category=?", arrayOf(h.getString("name"),h.optString("category","Other")))
                 val newId = if (existing.moveToFirst()) existing.getLong(0) else db.insert("habits",null,v)
                 existing.close(); ids[old]=newId
