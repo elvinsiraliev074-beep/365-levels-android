@@ -63,8 +63,8 @@ private fun LevelsApp(db: LevelDatabase) {
     var showAdd by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Habit?>(null) }
     var showArchived by remember { mutableStateOf(false) }
-    var month by remember { mutableStateOf(YearMonth.now()) }
-    var selectedDate by remember { mutableStateOf(LocalDate.now()) }
+    var month by remember { mutableStateOf(YearMonth.of(2027, 1)) }
+    var selectedDate by remember { mutableStateOf(LocalDate.of(2027, 1, 1)) }
     val habits = remember(refresh, showArchived) { db.habits(showArchived) }
     val entries = remember(refresh) { db.entries() }
     val active = habits.filter { !it.archived }
