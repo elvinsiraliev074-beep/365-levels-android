@@ -101,7 +101,7 @@ private fun LevelsApp(db: LevelDatabase) {
     MaterialTheme(colorScheme = darkColorScheme(primary = Blue, secondary = Green, background = Bg, surface = Panel)) {
         Scaffold(containerColor = Bg, bottomBar = {
             NavigationBar(containerColor = Panel) {
-                listOf("Сегодня","Задачи","Заметки","Привычки","Календарь","Прогресс").forEachIndexed { i, label ->
+                listOf("Сегодня","Задачи","Заметки","Привычки","Календарь","Прогресс","Ещё").forEachIndexed { i, label ->
                     NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = {
                         when(i) { 0 -> Icon(Icons.Default.Check,null); 1 -> Icon(Icons.Default.Edit,null); 2 -> Icon(Icons.Default.Archive,null); 3 -> Icon(Icons.Default.Edit,null); 4 -> Icon(Icons.Default.CalendarMonth,null); else -> Icon(Icons.Default.BarChart,null) }
                     }, label = { Text(label) })
@@ -210,7 +210,7 @@ private fun LevelsApp(db: LevelDatabase) {
                         if(planned.isEmpty()) EmptyText("На эту дату ничего не запланировано.")
                         else planned.forEach { h -> val ok=entries.any{it.habitId==h.id&&it.date==selectedDate.toString()&&it.done}; Row(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically){Text(h.name,Modifier.weight(1f));Text(if(ok) "Выполнено" else if(selectedDate.isAfter(today)) "Ожидает" else "Пропущено",color=if(ok) Green else Muted)} }
                     }
-                    else -> {
+                    5 -> {
                         CardBlock {
                             Text("Общий опыт",color=Muted)
                             Text("$totalXp XP",style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Bold)
@@ -239,6 +239,7 @@ private fun LevelsApp(db: LevelDatabase) {
                         if(backupMessage.isNotBlank()) Text(backupMessage,color=Muted,style=MaterialTheme.typography.labelSmall)
                         Text("Импорт объединяет данные и не перезаписывает существующие отметки.",color=Muted,style=MaterialTheme.typography.labelSmall)
                     }
+                    else -> WorkspaceScreen(db, refresh) { refresh++ }
                 }
             }
         }
