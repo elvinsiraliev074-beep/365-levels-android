@@ -29,7 +29,7 @@ class LevelDatabase(context: Context) : SQLiteOpenHelper(context, "levels.db", n
     }
     fun save(id: Long?, name: String, category: String, days: Set<Int>) {
         val v = ContentValues().apply { put("name", name.trim()); put("category", category); put("days", days.sorted().joinToString(",")) }
-        if (id == null) writableDatabase.insert("habits", null, v) else writableDatabase.update("habits", v, "id=?", arrayOf(id.toString()))
+        return if (id == null) writableDatabase.insert("habits", null, v) else { writableDatabase.update("habits", v, "id=?", arrayOf(id.toString())); id }
     }
     fun archive(id: Long, archived: Boolean) { writableDatabase.update("habits", ContentValues().apply { put("archived", if (archived) 1 else 0) }, "id=?", arrayOf(id.toString())) }
     fun delete(id: Long) { writableDatabase.delete("habits", "id=?", arrayOf(id.toString())) }
