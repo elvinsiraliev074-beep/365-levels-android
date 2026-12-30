@@ -3,6 +3,7 @@ package com.elvin.levels
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
@@ -18,95 +19,162 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+private val WorkspacePanel = Color(0xFF101A2D)
+private val WorkspaceMuted = Color(0xFF91A4C1)
+private val WorkspaceGreen = Color(0xFF64D5C2)
+private val WorkspaceRed = Color(0xFFFF9A8B)
+
 @Composable
 fun WorkspaceScreen(db: LevelDatabase, refreshKey: Int, onChanged: () -> Unit) {
     var section by remember { mutableIntStateOf(0) }
     var showProject by remember { mutableStateOf(false) }
     var showFinance by remember { mutableStateOf(false) }
+    var showBudget by remember { mutableStateOf(false) }
+    var showGoal by remember { mutableStateOf(false) }
     var financeMonth by remember { mutableStateOf(YearMonth.now()) }
     val projects = remember(refreshKey) { db.projects() }
     val finance = remember(refreshKey) { db.financeItems() }
+    val goals = remember(refreshKey) { db.savingsGoals() }
+    val monthKey = financeMonth.toString()
     val monthFinance = finance.filter { runCatching { YearMonth.from(LocalDate.parse(it.date)) }.getOrNull() == financeMonth }
     val income = monthFinance.filter { it.income }.sumOf { it.amount }
     val expense = monthFinance.filter { !it.income }.sumOf { it.amount }
+    val budgets = remember(refreshKey, monthKey) { db.budgets(monthKey) }
     val money = NumberFormat.getNumberInstance(Locale("ru", "RU"))
+    val monthLabel = financeMonth.format(DateTimeFormatter.ofPattern("LLLL yyyy", Locale("ru"))).replaceFirstChar { it.uppercase() }
     Column(Modifier.fillMaxSize()) {
         Text("Пространство", style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(8.dp))
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            SegmentedButton(selected = section == 0, onClick = { section = 0 }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text("Проекты") }
-            SegmentedButton(selected = section == 1, onClick = { section = 1 }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text("Финансы") }
-        }
-        if (section == 0) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Мои проекты", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                FilledTonalButton(onClick = { showProject = true }) { Icon(Icons.Default.Add, null); Text("Проект") }
+            listOf("Проекты", "Финансы", "Бюджет", "Копилка").forEachIndexed { index, label ->
+                SegmentedButton(selected = section == index, onClick = { section = index }, shape = SegmentedButtonDefaults.itemShape(index, 4)) { Text(label, style = MaterialTheme.typography.labelSmall) }
             }
-            val labels = listOf("Запланировано", "В работе", "Завершено")
-            if (projects.isEmpty()) Text("Создай проект и отслеживай его движение по этапам.", color = Color(0xFF91A4C1), modifier = Modifier.padding(vertical = 18.dp))
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(projects, key = { it.id }) { p ->
-                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF101A2D))) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(p.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                                IconButton(onClick = { db.deleteProject(p.id); onChanged() }) { Icon(Icons.Default.Delete, "Удалить проект") }
-                            }
-                            if (p.description.isNotBlank()) Text(p.description, color = Color(0xFF91A4C1))
-                            Text("Этап: " + labels[p.status.coerceIn(0, 2)], color = Color(0xFF64D5C2))
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                labels.forEachIndexed { index, label ->
-                                    FilterChip(selected = p.status == index, onClick = { db.saveProject(p.id, p.name, p.description, index); onChanged() }, label = { Text(label) })
+        }
+        when (section) {
+            0 -> {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Мои проекты", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    FilledTonalButton(onClick = { showProject = true }) { Icon(Icons.Default.Add, null); Text("Проект") }
+                }
+                val labels = listOf("Запланировано", "В работе", "Завершено")
+                if (projects.isEmpty()) Text("Создай проект и отслеживай его движение по этапам.", color = WorkspaceMuted, modifier = Modifier.padding(vertical = 18.dp))
+                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(projects, key = { it.id }) { p ->
+                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = WorkspacePanel)) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(p.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                                    IconButton(onClick = { db.deleteProject(p.id); onChanged() }) { Icon(Icons.Default.Delete, "Удалить проект") }
+                                }
+                                if (p.description.isNotBlank()) Text(p.description, color = WorkspaceMuted)
+                                Text("Этап: " + labels[p.status.coerceIn(0, 2)], color = WorkspaceGreen)
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    labels.forEachIndexed { index, label ->
+                                        FilterChip(selected = p.status == index, onClick = { db.saveProject(p.id, p.name, p.description, index); onChanged() }, label = { Text(label, style = MaterialTheme.typography.labelSmall) })
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
-        } else {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Учёт денег", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                FilledTonalButton(onClick = { showFinance = true }) { Icon(Icons.Default.Add, null); Text("Операция") }
-            }
-            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF101A2D))) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(onClick = { financeMonth = financeMonth.minusMonths(1) }) { Text("‹") }
-                        Text(financeMonth.format(DateTimeFormatter.ofPattern("LLLL yyyy", Locale("ru"))).replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleMedium)
-                        TextButton(onClick = { financeMonth = financeMonth.plusMonths(1) }) { Text("›") }
-                    }
-                    Text("Итоги за месяц", color = Color(0xFF91A4C1))
-                    Text(money.format(income - expense) + " ₽", style = MaterialTheme.typography.headlineMedium)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Доходы: " + money.format(income) + " ₽", color = Color(0xFF64D5C2))
-                        Text("Расходы: " + money.format(expense) + " ₽", color = Color(0xFFFF9A8B))
+            1 -> {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Учёт денег", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    FilledTonalButton(onClick = { showFinance = true }) { Icon(Icons.Default.Add, null); Text("Операция") }
+                }
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = WorkspacePanel)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            TextButton(onClick = { financeMonth = financeMonth.minusMonths(1) }) { Text("‹") }
+                            Text(monthLabel, style = MaterialTheme.typography.titleMedium)
+                            TextButton(onClick = { financeMonth = financeMonth.plusMonths(1) }) { Text("›") }
+                        }
+                        Text("Баланс за месяц", color = WorkspaceMuted)
+                        Text(money.format(income - expense) + " ₽", style = MaterialTheme.typography.headlineMedium)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Доходы: " + money.format(income) + " ₽", color = WorkspaceGreen)
+                            Text("Расходы: " + money.format(expense) + " ₽", color = WorkspaceRed)
+                        }
                     }
                 }
-            }
-            Spacer(Modifier.height(8.dp))
-            if (monthFinance.isNotEmpty()) {
-                val byCategory = monthFinance.filter { !it.income }.groupBy { it.category }.mapValues { entry -> entry.value.sumOf { it.amount } }.toList().sortedByDescending { it.second }
+                val byCategory = monthFinance.filter { !it.income }.groupBy { it.category }.mapValues { it.value.sumOf { f -> f.amount } }.toList().sortedByDescending { it.second }
                 if (byCategory.isNotEmpty()) {
-                    Text("Расходы по категориям", style = MaterialTheme.typography.titleSmall)
-                    byCategory.forEach { (categoryName, total) ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(categoryName, color = Color(0xFF91A4C1))
-                            Text(money.format(total) + " ₽")
+                    Text("Расходы по категориям", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                    byCategory.take(5).forEach { (name, total) -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(name, color = WorkspaceMuted); Text(money.format(total) + " ₽") } }
+                }
+                if (monthFinance.isEmpty()) Text("За этот месяц операций нет. Добавь доход или расход.", color = WorkspaceMuted, modifier = Modifier.padding(vertical = 18.dp))
+                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(monthFinance, key = { it.id }) { f ->
+                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = WorkspacePanel)) {
+                            Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) { Text(f.title); Text(f.category + " · " + f.date, color = WorkspaceMuted, style = MaterialTheme.typography.labelSmall) }
+                                Text((if (f.income) "+" else "−") + money.format(f.amount) + " ₽", color = if (f.income) WorkspaceGreen else WorkspaceRed)
+                                IconButton(onClick = { db.deleteFinance(f.id); onChanged() }) { Icon(Icons.Default.Delete, "Удалить операцию") }
+                            }
                         }
                     }
                 }
             }
-            if (monthFinance.isEmpty()) Text("За этот месяц операций нет. Добавь доход или расход.", color = Color(0xFF91A4C1), modifier = Modifier.padding(vertical = 18.dp))
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(monthFinance, key = { it.id }) { f ->
-                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF101A2D))) {
-                        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(f.title)
-                                Text(f.category + " · " + f.date, color = Color(0xFF91A4C1), style = MaterialTheme.typography.labelSmall)
+            2 -> {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Лимиты расходов", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    FilledTonalButton(onClick = { showBudget = true }) { Icon(Icons.Default.Add, null); Text("Лимит") }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { financeMonth = financeMonth.minusMonths(1) }) { Text("‹") }
+                    Text(monthLabel, style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = { financeMonth = financeMonth.plusMonths(1) }) { Text("›") }
+                }
+                val monthExpenses = finance.filter { !it.income && it.date.startsWith(monthKey) }.groupBy { it.category }.mapValues { it.value.sumOf { f -> f.amount } }
+                if (budgets.isEmpty()) Text("Установи лимит по категории и контролируй расходы за месяц.", color = WorkspaceMuted, modifier = Modifier.padding(vertical = 18.dp))
+                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(budgets, key = { it.id }) { b ->
+                        val spent = monthExpenses[b.category] ?: 0L
+                        val ratio = (spent.toFloat() / b.limitAmount.toFloat()).coerceIn(0f, 1f)
+                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = WorkspacePanel)) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(b.category, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                                    IconButton(onClick = { db.deleteBudget(b.id); onChanged() }) { Icon(Icons.Default.Delete, "Удалить лимит") }
+                                }
+                                LinearProgressIndicator(progress = { ratio }, modifier = Modifier.fillMaxWidth(), color = if (spent > b.limitAmount) WorkspaceRed else WorkspaceGreen)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Потрачено: ${money.format(spent)} ₽", color = if (spent > b.limitAmount) WorkspaceRed else WorkspaceMuted)
+                                    Text("Лимит: ${money.format(b.limitAmount)} ₽", color = WorkspaceMuted)
+                                }
+                                Text(if (spent > b.limitAmount) "Превышение: ${money.format(spent - b.limitAmount)} ₽" else "Осталось: ${money.format(b.limitAmount - spent)} ₽", color = if (spent > b.limitAmount) WorkspaceRed else WorkspaceGreen)
                             }
-                            Text((if (f.income) "+" else "−") + money.format(f.amount) + " ₽", color = if (f.income) Color(0xFF64D5C2) else Color(0xFFFF9A8B))
-                            IconButton(onClick = { db.deleteFinance(f.id); onChanged() }) { Icon(Icons.Default.Delete, "Удалить операцию") }
+                        }
+                    }
+                }
+            }
+            else -> {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Финансовые цели", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    FilledTonalButton(onClick = { showGoal = true }) { Icon(Icons.Default.Add, null); Text("Цель") }
+                }
+                val totalSaved = goals.sumOf { it.saved }
+                Text("Накоплено всего: ${money.format(totalSaved)} ₽", color = WorkspaceGreen, style = MaterialTheme.typography.titleMedium)
+                if (goals.isEmpty()) Text("Создай цель накоплений и обновляй сумму по мере пополнения.", color = WorkspaceMuted, modifier = Modifier.padding(vertical = 18.dp))
+                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(goals, key = { it.id }) { g ->
+                        val ratio = (g.saved.toFloat() / g.target.toFloat()).coerceIn(0f, 1f)
+                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = WorkspacePanel)) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(g.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                                    IconButton(onClick = { db.deleteSavingsGoal(g.id); onChanged() }) { Icon(Icons.Default.Delete, "Удалить цель") }
+                                }
+                                LinearProgressIndicator(progress = { ratio }, modifier = Modifier.fillMaxWidth(), color = WorkspaceGreen)
+                                Text("${money.format(g.saved)} ₽ из ${money.format(g.target)} ₽", color = WorkspaceMuted)
+                                Text("Осталось: ${money.format((g.target - g.saved).coerceAtLeast(0))} ₽ · ${(ratio * 100).toInt()}%", color = WorkspaceGreen)
+                                if (g.targetDate != null) Text("Срок: ${g.targetDate}", color = WorkspaceMuted, style = MaterialTheme.typography.labelSmall)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(enabled = g.saved > 0, onClick = { db.saveSavingsGoal(g.id, g.name, g.target, (g.saved - 500).coerceAtLeast(0), g.targetDate); onChanged() }) { Text("−500") }
+                                    Button(enabled = g.saved < g.target, onClick = { db.saveSavingsGoal(g.id, g.name, g.target, (g.saved + 500).coerceAtMost(g.target), g.targetDate); onChanged() }) { Text("+500 ₽") }
+                                }
+                            }
                         }
                     }
                 }
@@ -114,36 +182,41 @@ fun WorkspaceScreen(db: LevelDatabase, refreshKey: Int, onChanged: () -> Unit) {
         }
     }
     if (showProject) {
-        var name by remember { mutableStateOf("") }
-        var description by remember { mutableStateOf("") }
-        AlertDialog(onDismissRequest = { showProject = false }, title = { Text("Новый проект") }, text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text("Название") }, singleLine = true)
-                OutlinedTextField(description, { description = it }, label = { Text("Описание") }, minLines = 2)
-            }
-        }, confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { db.saveProject(null, name, description, 0); showProject = false; onChanged() }) { Text("Создать") } },
-            dismissButton = { TextButton(onClick = { showProject = false }) { Text("Отмена") } })
+        var name by remember { mutableStateOf("") }; var description by remember { mutableStateOf("") }
+        AlertDialog(onDismissRequest = { showProject = false }, title = { Text("Новый проект") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(name, { name = it }, label = { Text("Название") }, singleLine = true)
+            OutlinedTextField(description, { description = it }, label = { Text("Описание") }, minLines = 2)
+        } }, confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { db.saveProject(null, name, description, 0); showProject = false; onChanged() }) { Text("Создать") } }, dismissButton = { TextButton(onClick = { showProject = false }) { Text("Отмена") } })
     }
     if (showFinance) {
-        var title by remember { mutableStateOf("") }
-        var amount by remember { mutableStateOf("") }
-        var category by remember { mutableStateOf("Другое") }
-        var isIncome by remember { mutableStateOf(false) }
-        AlertDialog(onDismissRequest = { showFinance = false }, title = { Text("Новая операция") }, text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    SegmentedButton(selected = !isIncome, onClick = { isIncome = false }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text("Расход") }
-                    SegmentedButton(selected = isIncome, onClick = { isIncome = true }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text("Доход") }
-                }
-                OutlinedTextField(title, { title = it }, label = { Text("Название") }, singleLine = true)
-                OutlinedTextField(amount, { amount = it }, label = { Text("Сумма в рублях") }, singleLine = true)
-                OutlinedTextField(category, { category = it }, label = { Text("Категория") }, singleLine = true)
+        var title by remember { mutableStateOf("") }; var amount by remember { mutableStateOf("") }; var category by remember { mutableStateOf("Другое") }; var isIncome by remember { mutableStateOf(false) }
+        AlertDialog(onDismissRequest = { showFinance = false }, title = { Text("Новая операция") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                SegmentedButton(selected = !isIncome, onClick = { isIncome = false }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text("Расход") }
+                SegmentedButton(selected = isIncome, onClick = { isIncome = true }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text("Доход") }
             }
-        }, confirmButton = {
-            val parsed = amount.trim().toLongOrNull()
-            TextButton(enabled = title.isNotBlank() && parsed != null && parsed > 0 && category.isNotBlank(), onClick = {
-                db.addFinance(title, parsed!!, category, isIncome, LocalDate.now().toString()); showFinance = false; onChanged()
-            }) { Text("Сохранить") }
-        }, dismissButton = { TextButton(onClick = { showFinance = false }) { Text("Отмена") } })
+            OutlinedTextField(title, { title = it }, label = { Text("Название") }, singleLine = true)
+            OutlinedTextField(amount, { amount = it }, label = { Text("Сумма в рублях") }, singleLine = true)
+            OutlinedTextField(category, { category = it }, label = { Text("Категория") }, singleLine = true)
+        } }, confirmButton = { val parsed = amount.trim().toLongOrNull(); TextButton(enabled = title.isNotBlank() && parsed != null && parsed > 0 && category.isNotBlank(), onClick = { db.addFinance(title, parsed!!, category, isIncome, LocalDate.now().toString()); showFinance = false; onChanged() }) { Text("Сохранить") } }, dismissButton = { TextButton(onClick = { showFinance = false }) { Text("Отмена") } })
+    }
+    if (showBudget) {
+        var category by remember { mutableStateOf("") }; var amount by remember { mutableStateOf("") }
+        AlertDialog(onDismissRequest = { showBudget = false }, title = { Text("Лимит на месяц") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(category, { category = it }, label = { Text("Категория расходов") }, singleLine = true)
+            OutlinedTextField(amount, { amount = it }, label = { Text("Лимит в рублях") }, singleLine = true)
+            Text("Период: $monthLabel", color = WorkspaceMuted)
+        } }, confirmButton = { val parsed = amount.trim().toLongOrNull(); TextButton(enabled = category.isNotBlank() && parsed != null && parsed > 0, onClick = { db.saveBudget(category, monthKey, parsed!!); showBudget = false; onChanged() }) { Text("Сохранить") } }, dismissButton = { TextButton(onClick = { showBudget = false }) { Text("Отмена") } })
+    }
+    if (showGoal) {
+        var name by remember { mutableStateOf("") }; var target by remember { mutableStateOf("") }; var saved by remember { mutableStateOf("0") }; var date by remember { mutableStateOf("") }
+        AlertDialog(onDismissRequest = { showGoal = false }, title = { Text("Новая цель накоплений") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(name, { name = it }, label = { Text("На что копишь") }, singleLine = true)
+            OutlinedTextField(target, { target = it }, label = { Text("Целевая сумма, ₽") }, singleLine = true)
+            OutlinedTextField(saved, { saved = it }, label = { Text("Уже накоплено, ₽") }, singleLine = true)
+            OutlinedTextField(date, { date = it }, label = { Text("Срок (ГГГГ-ММ-ДД), необязательно") }, singleLine = true)
+        } }, confirmButton = { val t = target.trim().toLongOrNull(); val v = saved.trim().toLongOrNull(); val d = date.trim().takeIf { it.isNotBlank() }; val validDate = d == null || runCatching { LocalDate.parse(d) }.isSuccess
+            TextButton(enabled = name.isNotBlank() && t != null && t > 0 && v != null && v in 0..t && validDate, onClick = { db.saveSavingsGoal(null, name, t!!, v!!, d); showGoal = false; onChanged() }) { Text("Создать") }
+        }, dismissButton = { TextButton(onClick = { showGoal = false }) { Text("Отмена") } })
     }
 }
