@@ -90,6 +90,7 @@ private fun LevelsApp(db: LevelDatabase) {
     var editingJournal by remember { mutableStateOf<StickyNote?>(null) }
     var showArchived by remember { mutableStateOf(false) }
     var month by remember { mutableStateOf(YearMonth.now()) }
+    var reportYear by remember { mutableIntStateOf(LocalDate.now().year) }
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     val habits = remember(refresh, showArchived) { db.habits(showArchived) }
     val entries = remember(refresh) { db.entries() }
@@ -236,13 +237,23 @@ private fun LevelsApp(db: LevelDatabase) {
                             val monthDone=entries.count { it.done && it.date.startsWith(today.toString().substring(0,7)) }
                             Text("Выполнено за 7 дней: $weekDone")
                             Text("Выполнено за месяц: $monthDone")
-                            Text("Годовая динамика · ${today.year}",fontWeight=FontWeight.SemiBold)
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                                Text("Годовой отчёт",fontWeight=FontWeight.SemiBold)
+                                Row(verticalAlignment=Alignment.CenterVertically) {
+                                    TextButton(onClick={reportYear--}) { Text("‹") }
+                                    Text(reportYear.toString(),fontWeight=FontWeight.Bold)
+                                    TextButton(onClick={if(reportYear<today.year) reportYear++}) { Text("›",color=if(reportYear<today.year) Blue else Muted) }
+                                }
+                            }
                             Text("Количество выполнений по месяцам",color=Muted,style=MaterialTheme.typography.labelSmall)
-                            val maxMonthCount = (1..today.monthValue).maxOfOrNull { m ->
-                                entries.count { it.done && it.date.startsWith("%04d-%02d".format(today.year, m)) }
+                            val maxMonthCount = (1..12).maxOfOrNull { m ->
+                                entries.count { it.done && it.date.startsWith("%04d-%02d".format(reportYear, m)) }
                             } ?: 1
-                            (1..today.monthValue).forEach { monthNumber ->
-                                val monthKey = "%04d-%02d".format(today.year, monthNumber)
+                            val yearDone = entries.count { it.done && it.date.startsWith("$reportYear-") }
+                            val yearSkipped = entries.count { it.skipped && it.date.startsWith("$reportYear-") }
+                            Text("За $reportYear: $yearDone выполнений · $yearSkipped выходных",color=Muted,style=MaterialTheme.typography.labelSmall)
+                            (1..12).forEach { monthNumber ->
+                                val monthKey = "%04d-%02d".format(reportYear, monthNumber)
                                 val monthCount = entries.count { it.done && it.date.startsWith(monthKey) }
                                 val monthLabel = java.time.Month.of(monthNumber).getDisplayName(java.time.format.TextStyle.SHORT, Locale("ru")).replace(".", "")
                                 Column(verticalArrangement=Arrangement.spacedBy(3.dp)) {
@@ -272,6 +283,30 @@ private fun LevelsApp(db: LevelDatabase) {
                                     if(restDays>0) Text("Выходных: $restDays",color=Muted,style=MaterialTheme.typography.labelSmall)
                                 }
                             }
+                            Text("Моя эволюция",fontWeight=FontWeight.SemiBold)
+                            val recentStart = today.minusDays(29)
+                            val recentPlanned = active.sumOf { habit -> (0L..29L).count { offset -> recentStart.plusDays(offset).dayOfWeek.value in habit.days } }
+                            val recentDone = entries.count { e -> e.done && runCatching { LocalDate.parse(e.date) }.getOrNull()?.let { !it.isBefore(recentStart) && !it.isAfter(today) } == true }
+                            val recentRest = entries.count { e -> e.skipped && runCatching { LocalDate.parse(e.date) }.getOrNull()?.let { !it.isBefore(recentStart) && !it.isAfter(today) } == true }
+                            val regularity = if(recentPlanned==0) 0 else (recentDone*100/recentPlanned).coerceAtMost(100)
+                            Text("Регулярность за 30 дней: $regularity% · $recentDone из $recentPlanned",color=Muted,style=MaterialTheme.typography.labelSmall)
+                            if(recentRest>0) Text("Запланированных выходных: $recentRest",color=Muted,style=MaterialTheme.typography.labelSmall)
+                            val bestDay = entries.filter { it.done && it.date.startsWith("$reportYear-") }.groupBy { it.date }.maxByOrNull { it.value.size }
+                            if(bestDay!=null) Text("Личный рекорд за $reportYear: ${bestDay.value.size} выполнений за день · ${bestDay.key}",color=Green,style=MaterialTheme.typography.labelSmall)
+                            val weakest = active.map { habit ->
+                                val planned = (0L..29L).map { recentStart.plusDays(it) }.filter { it.dayOfWeek.value in habit.days }
+                                val done = planned.count { day -> entries.any { it.habitId==habit.id && it.date==day.toString() && it.done } }
+                                Triple(habit.name, if(planned.isEmpty()) 100 else done*100/planned.size, planned.size)
+                            }.filter { it.third>=3 }.minByOrNull { it.second }
+                            Text(
+                                when {
+                                    active.isEmpty() -> "Рекомендация: добавь первую привычку, чтобы начать отслеживать регулярность."
+                                    weakest!=null && weakest.second<60 -> "Рекомендация: упростить привычку «${weakest.first}» и выбрать реалистичную частоту."
+                                    regularity>=80 -> "Хорошая регулярность. Сохраняй текущий ритм и не перегружай расписание."
+                                    else -> "Рекомендация: выбери одну главную привычку и закрепи для неё стабильное время."
+                                },
+                                color=Muted,style=MaterialTheme.typography.bodySmall
+                            )
                             Text("Лучшая текущая серия: ${active.maxOfOrNull { streak(it, entries, today) } ?: 0} дней")
                             Text("Достижения: ${achievementCount(entries, active)} / 5",color=Green)
                             achievementLabels(entries, active).forEach { Text("✓ $it",color=Muted,style=MaterialTheme.typography.labelSmall) }
