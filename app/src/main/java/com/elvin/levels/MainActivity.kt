@@ -224,6 +224,7 @@ private fun LevelsApp(db: LevelDatabase) {
                         CardBlock {
                             Text("Статистика",fontWeight=FontWeight.SemiBold)
                             Text("Выполнено отметок: ${entries.count{it.done}}")
+                            Text("Запланированных выходных: ${entries.count{it.skipped}}")
                             Text("Активных привычек: ${active.size}")
                             Text("Запланировано сегодня: ${scheduledToday.size}")
                             Text("Выполнено сегодня: $doneToday")
@@ -304,7 +305,14 @@ internal fun streak(habit: Habit, entries: List<Entry>, today: LocalDate): Int {
     while (date.dayOfWeek.value !in habit.days && guard < 7) { date = date.minusDays(1); guard++ }
     var count = 0
     while (guard < 1500 && date.dayOfWeek.value in habit.days) {
-        if (entries.none { it.habitId == habit.id && it.date == date.toString() && it.done }) break
+        val entry = entries.firstOrNull { it.habitId == habit.id && it.date == date.toString() }
+        if (entry?.skipped == true) {
+            date = date.minusDays(1)
+            while (date.dayOfWeek.value !in habit.days && guard < 1500) { date = date.minusDays(1); guard++ }
+            guard++
+            continue
+        }
+        if (entry?.done != true) break
         count++
         date = date.minusDays(1)
         while (date.dayOfWeek.value !in habit.days && guard < 1500) { date = date.minusDays(1); guard++ }
