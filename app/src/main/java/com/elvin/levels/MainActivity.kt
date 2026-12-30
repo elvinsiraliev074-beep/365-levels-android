@@ -119,6 +119,28 @@ private fun LevelsApp(db: LevelDatabase) {
                             Text("Сегодня выполнено", color=Muted)
                         }
                         Spacer(Modifier.height(14.dp))
+                        val todayTasks = tasks.filter { it.dueDate <= today.toString() && !it.done }
+                        if (todayTasks.isNotEmpty()) {
+                            Text("Задачи на сегодня", style=MaterialTheme.typography.titleMedium, fontWeight=FontWeight.SemiBold)
+                            todayTasks.take(3).forEach { task ->
+                                CardBlock {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Checkbox(checked = task.done, onCheckedChange = {
+                                            db.setTaskDone(task.id, it)
+                                            if (it) TaskReminderScheduler.cancel(context, task.id)
+                                            else db.tasks().firstOrNull { current -> current.id == task.id }?.let { current -> TaskReminderScheduler.schedule(context, current) }
+                                            refresh++
+                                        })
+                                        Column(Modifier.weight(1f)) {
+                                            Text(task.title, fontWeight = FontWeight.SemiBold)
+                                            Text(task.dueDate + (task.dueTime?.let { " · " + it } ?: ""), color = Muted, style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    }
+                                }
+                            }
+                            if (todayTasks.size > 3) Text("Ещё ${todayTasks.size - 3} задач — во вкладке «Задачи»", color = Muted, style = MaterialTheme.typography.labelSmall)
+                            Spacer(Modifier.height(8.dp))
+                        }
                         Text("Привычки на сегодня", style=MaterialTheme.typography.titleMedium, fontWeight=FontWeight.SemiBold)
                         Text("Серия: ${active.maxOfOrNull { streak(it, entries, today) } ?: 0} дней",color=Muted,style=MaterialTheme.typography.labelSmall)
                         if (scheduledToday.isEmpty()) EmptyText("На сегодня привычек нет. Добавь привычку и выбери дни.")
