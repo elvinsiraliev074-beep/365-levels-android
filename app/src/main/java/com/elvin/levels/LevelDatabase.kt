@@ -70,8 +70,14 @@ class LevelDatabase(context: Context) : SQLiteOpenHelper(context, "levels.db", n
                 require(h.getString("name").isNotBlank() && days.isNotEmpty())
                 val v = ContentValues().apply { put("name",h.getString("name")); put("category",h.optString("category","Other")); put("days",days.joinToString(",")); put("archived",if(h.optBoolean("archived")) 1 else 0); val time=h.optString("reminderTime",""); if(time.matches(Regex("^([01]\\d|2[0-3]):[0-5]\\d$"))) put("reminder_time",time) }
                 val existing = db.rawQuery("SELECT id FROM habits WHERE name=? AND category=?", arrayOf(h.getString("name"),h.optString("category","Other")))
-                val newId = if (existing.moveToFirst()) existing.getLong(0) else db.insert("habits",null,v)
-                existing.close(); ids[old]=newId
+                val newId = if (existing.moveToFirst()) {
+                    val existingId = existing.getLong(0)
+                    db.update("habits", v, "id=?", arrayOf(existingId.toString()))
+                    existingId
+                } else db.insert("habits",null,v)
+                existing.close()
+                require(newId > 0)
+                ids[old]=newId
             }
             for (i in 0 until es.length()) {
                 val e=es.getJSONObject(i); val mapped=ids[e.getLong("habitId")] ?: continue
