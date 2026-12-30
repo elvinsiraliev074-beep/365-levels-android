@@ -234,6 +234,13 @@ class LevelDatabase(context: Context) : SQLiteOpenHelper(context, "levels.db", n
         writableDatabase.insertOrThrow("finance", null, values)
     }
 
+    fun updateFinance(id: Long, title: String, amount: Long, category: String, income: Boolean, date: String) {
+        require(title.isNotBlank() && title.length <= 120 && amount > 0 && category.isNotBlank() && category.length <= 60)
+        LocalDate.parse(date)
+        val values = ContentValues().apply { put("title", title.trim()); put("amount", amount); put("category", category.trim()); put("income", if (income) 1 else 0); put("date", date) }
+        writableDatabase.update("finance", values, "id=?", arrayOf(id.toString()))
+    }
+
     fun deleteFinance(id: Long) { writableDatabase.delete("finance", "id=?", arrayOf(id.toString())) }
 
     fun budgets(month: String): List<BudgetItem> {
