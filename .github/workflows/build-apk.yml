@@ -1,10 +1,18 @@
 name: Build 365 LEVELS APK
 
+concurrency:
+  group: 365-levels-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   workflow_dispatch:
   push:
+    branches:
+      - development/365-levels-full-app
     paths:
-      - "365_LEVELS_ANDROID_SOURCE_FIXED.zip"
+      - "app/**"
+      - "*.gradle.kts"
+      - "gradle.properties"
       - ".github/workflows/build-apk.yml"
 
 permissions:
@@ -14,34 +22,28 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
-
-      - name: Unpack Android source
-        run: |
-          unzip -q 365_LEVELS_ANDROID_SOURCE_FIXED_V2.zip -d project
-
       - name: Install Gradle
         run: |
-          wget -q https://services.gradle.org/distributions/gradle-8.11.1-bin.zip -O /tmp/gradle.zip
+          wget -q https://services.gradle.org/distributions/gradle-8.9-bin.zip -O /tmp/gradle.zip
           unzip -q /tmp/gradle.zip -d /tmp
-          echo "/tmp/gradle-8.11.1/bin" >> "$GITHUB_PATH"
-
+          echo "/tmp/gradle-8.9/bin" >> "$GITHUB_PATH"
+      - name: Run unit tests
+        run: gradle --no-daemon testDebugUnitTest
       - name: Build debug APK
-        working-directory: project/365_LEVELS_ANDROID_STARTER
         run: gradle --no-daemon assembleDebug
-
+      - name: Verify APK exists
+        run: test -s app/build/outputs/apk/debug/app-debug.apk
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: 365-levels-debug-apk
-          path: project/365_LEVELS_ANDROID_STARTER/app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
